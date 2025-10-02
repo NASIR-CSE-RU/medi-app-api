@@ -1,14 +1,12 @@
 import { Module } from '@nestjs/common';
 import { ConfigModule, ConfigService } from '@nestjs/config';
-import { TypeOrmModule } from '@nestjs/typeorm';
+import { MongooseModule } from '@nestjs/mongoose';
 
 import appConfig from './config/app.config';
-import dbConfig from './config/database.config';
 import jwtConfig from './config/jwt.config';
+import mongodbConfig from './config/mongodb.config';
 import { envValidationSchema } from './config/validation';
 
-import { User } from './user/entities/user.entity';
-import { PasswordReset } from './user/entities/password-reset.entity';
 import { UserModule } from './user/user.module';
 
 @Module({
@@ -16,25 +14,17 @@ import { UserModule } from './user/user.module';
     ConfigModule.forRoot({
       isGlobal: true,
       cache: true,
-      load: [appConfig, dbConfig, jwtConfig],
+      load: [appConfig, jwtConfig, mongodbConfig],
       validationSchema: envValidationSchema,
     }),
 
-    TypeOrmModule.forRootAsync({
+    MongooseModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (cfg: ConfigService) => {
-        const db = cfg.get('database') as ReturnType<typeof dbConfig>;
-        const app = cfg.get('app') as ReturnType<typeof appConfig>;
+        const mongo = cfg.get('mongodb') as { uri: string; dbName: string };
         return {
-          type: 'mysql',
-          host: db.host,
-          port: db.port,
-          username: db.user,
-          password: db.pass,
-          database: db.name,
-          entities: [User, PasswordReset],
-          autoLoadEntities: true,
-          synchronize: app.nodeEnv !== 'production', // true in dev, false in prod
+          uri: mongo.uri,
+          dbName: mongo.dbName,
         };
       },
     }),
