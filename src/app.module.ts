@@ -21,10 +21,20 @@ import { UserModule } from './user/user.module';
     MongooseModule.forRootAsync({
       inject: [ConfigService],
       useFactory: (cfg: ConfigService) => {
-        const mongo = cfg.get('mongodb') as { uri: string; dbName: string };
+        const mongo = cfg.get<{
+          uri: string;
+          dbName: string;
+          options?: Record<string, unknown>;
+        }>('mongodb');
+
+        if (!mongo) {
+          throw new Error('MongoDB configuration is not available');
+        }
+
         return {
           uri: mongo.uri,
           dbName: mongo.dbName,
+          ...(mongo.options ?? {}),
         };
       },
     }),

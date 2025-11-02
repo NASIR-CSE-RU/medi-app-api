@@ -4,6 +4,8 @@ import { RegisterDto } from './dto/register.dto';
 import { LoginDto } from './dto/login.dto';
 import { ForgotDto } from './dto/forgot.dto';
 import { ResetDto } from './dto/reset.dto';
+import { VerifyOtpDto } from './dto/verify-otp.dto';
+import { ResendOtpDto } from './dto/resend-otp.dto';
 
 @Controller('user')
 export class UserController {
@@ -12,6 +14,19 @@ export class UserController {
   @Post('register')
   async register(@Body() dto: RegisterDto) {
     return this.service.register(dto.name, dto.email, dto.password);
+  }
+
+  @HttpCode(200)
+  @Post('register/verify')
+  async verify(@Body() dto: VerifyOtpDto) {
+    return this.service.verifyRegistrationOtp(dto.email, dto.otp);
+  }
+
+  @HttpCode(200)
+  @Post('register/resend')
+  async resend(@Body() dto: ResendOtpDto) {
+    await this.service.resendRegistrationOtp(dto.email);
+    return { message: 'If the account exists, a new code has been emailed.' };
   }
 
   @HttpCode(200)

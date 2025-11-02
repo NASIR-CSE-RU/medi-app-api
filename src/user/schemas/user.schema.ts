@@ -8,6 +8,8 @@ export class User {
   @Prop({ required: true, maxlength: 120 }) name: string;
   @Prop({ required: true, unique: true, index: true, maxlength: 191 }) email: string;
   @Prop({ required: true, select: false }) password_hash: string;
+  @Prop({ default: false }) email_verified: boolean;
+  @Prop({ type: Date }) email_verified_at?: Date;
 }
 
 export interface UserMethods {
