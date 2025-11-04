@@ -21,12 +21,19 @@ import { UserModule } from './user/user.module';
     }),
 
     TypeOrmModule.forRootAsync({
+      // 👇 this was missing before and caused the TypeOrm TS error
+      imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (cfg: ConfigService) => {
-        const db = cfg.get('database') as ReturnType<typeof dbConfig>;
-        const app = cfg.get('app') as ReturnType<typeof appConfig>;
+        const db = cfg.get<ReturnType<typeof dbConfig>>('database');
+        const app = cfg.get<ReturnType<typeof appConfig>>('app');
+
+        if (!db || !app) {
+          throw new Error('Database or app config not loaded');
+        }
+
         return {
-          type: 'mysql',
+          type: 'mysql' as const,
           host: db.host,
           port: db.port,
           username: db.user,
@@ -34,7 +41,8 @@ import { UserModule } from './user/user.module';
           database: db.name,
           entities: [User, PasswordReset],
           autoLoadEntities: true,
-          synchronize: app.nodeEnv !== 'production', // true in dev, false in prod
+          // true in dev, false in prod
+          synchronize: app.nodeEnv !== 'production',
         };
       },
     }),
@@ -43,3 +51,4 @@ import { UserModule } from './user/user.module';
   ],
 })
 export class AppModule {}
+
