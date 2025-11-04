@@ -8,6 +8,7 @@ import mongodbConfig from './config/mongodb.config';
 import { envValidationSchema } from './config/validation';
 
 import { UserModule } from './user/user.module';
+import { SyncModule } from './sync/sync.module';
 
 @Module({
   imports: [
@@ -40,6 +41,7 @@ import { UserModule } from './user/user.module';
     }),
 
     UserModule,
+    SyncModule,
   ],
 })
 export class AppModule {}
