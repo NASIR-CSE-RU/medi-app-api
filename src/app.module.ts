@@ -20,6 +20,7 @@ import { SyncModule } from './sync/sync.module';
     }),
 
     MongooseModule.forRootAsync({
+      imports: [ConfigModule],
       inject: [ConfigService],
       useFactory: (cfg: ConfigService) => {
         const mongo = cfg.get<{
