@@ -77,7 +77,7 @@ export class UserController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Get('family/member')
+  @Get('family-member')
   async getProfileByEmail(@Query() query: FindUserByEmailDto) {
     return this.service.getProfileByEmail(query.email);
   }

@@ -3,9 +3,14 @@ import { InjectModel } from '@nestjs/mongoose';
 import { Model, Types } from 'mongoose';
 
 import { User } from '../user/schemas/user.schema';
-import type { UserMethods } from '../user/schemas/user.schema';
+import type { UserDocument, UserMethods } from '../user/schemas/user.schema';
 import { SyncSnapshot, SyncSnapshotDocument } from './schemas/sync-snapshot.schema';
 import { SyncPayloadDto } from './dto/sync-payload.dto';
+
+interface UserLookupCriteria {
+  id?: string;
+  email?: string;
+}
 
 @Injectable()
 export class SyncService {
@@ -22,16 +27,26 @@ export class SyncService {
     return value === 1;
   }
 
-  async sync(userId: string, payload: SyncPayloadDto) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new UnauthorizedException('Invalid user context');
+  private async resolveUser(criteria: UserLookupCriteria) {
+    if (criteria.id) {
+      if (!Types.ObjectId.isValid(criteria.id)) {
+        throw new UnauthorizedException('Invalid user context');
+      }
+      const user = await this.users.findById(criteria.id);
+      if (!user) throw new NotFoundException('User not found');
+      return user;
     }
 
-    const user = await this.users.findById(userId);
-    if (!user) {
-      throw new NotFoundException('User not found');
+    if (criteria.email) {
+      const user = await this.users.findOne({ email: criteria.email });
+      if (!user) throw new NotFoundException('User not found');
+      return user;
     }
 
+    throw new UnauthorizedException('User context missing');
+  }
+
+  private buildSnapshotUpdate(payload: SyncPayloadDto) {
     const medicines =
       payload.medicines?.map((medicine) => ({
         ...medicine,
@@ -50,20 +65,22 @@ export class SyncService {
         is_taken: this.coerceBoolean(taken.is_taken) ?? false,
       })) ?? [];
 
-    const payloadSnapshotDate = payload.snapshot_date ? new Date(payload.snapshot_date) : undefined;
+    return {
+      medicines,
+      doctors: payload.doctors ?? [],
+      medicine_times: medicineTimes,
+      medicine_taken: medicineTaken,
+      user_family: payload.user_family ?? [],
+      snapshot_date: payload.snapshot_date ? new Date(payload.snapshot_date) : undefined,
+    };
+  }
+
+  private async persistSnapshot(user: UserDocument, payload: SyncPayloadDto) {
+    const update = this.buildSnapshotUpdate(payload);
 
     const snapshot = await this.snapshots.findOneAndUpdate(
       { _id: user._id },
-      {
-        _id: user._id,
-        medicines,
-        doctors: payload.doctors ?? [],
-        medicine_times: medicineTimes,
-        medicine_taken: medicineTaken,
-        user_family: payload.user_family ?? [],
-        snapshot_date: payloadSnapshotDate ?? undefined,
-        last_synced_at: new Date(),
-      },
+      { _id: user._id, ...update, last_synced_at: new Date() },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
 
@@ -74,18 +91,32 @@ export class SyncService {
     };
   }
 
-  async fetchSnapshot(userId: string) {
-    if (!Types.ObjectId.isValid(userId)) {
-      throw new UnauthorizedException('Invalid user context');
-    }
-
-    const objectId = new Types.ObjectId(userId);
-    const snapshot = await this.snapshots.findById(objectId).lean();
-
+  private async loadSnapshot(userId: Types.ObjectId) {
+    const snapshot = await this.snapshots.findById(userId).lean();
     if (!snapshot) {
       throw new NotFoundException('No sync snapshot found for this user.');
     }
 
     return snapshot;
+  }
+
+  async sync(userId: string, payload: SyncPayloadDto) {
+    const user = await this.resolveUser({ id: userId });
+    return this.persistSnapshot(user, payload);
+  }
+
+  async syncByEmail(email: string, payload: SyncPayloadDto) {
+    const user = await this.resolveUser({ email });
+    return this.persistSnapshot(user, payload);
+  }
+
+  async fetchSnapshot(userId: string) {
+    const user = await this.resolveUser({ id: userId });
+    return this.loadSnapshot(user._id);
+  }
+
+  async fetchSnapshotByEmail(email: string) {
+    const user = await this.resolveUser({ email });
+    return this.loadSnapshot(user._id);
   }
 }
