@@ -1,4 +1,4 @@
-import { Body, Controller, HttpCode, Patch, Post, Req, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
 import type { Request } from 'express';
 import { UserService } from './user.service';
 import { RegisterDto } from './dto/register.dto';
@@ -8,6 +8,7 @@ import { ResetDto } from './dto/reset.dto';
 import { VerifyOtpDto } from './dto/verify-otp.dto';
 import { ResendOtpDto } from './dto/resend-otp.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { FindUserByEmailDto } from './dto/find-user-by-email.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 interface AuthenticatedRequest extends Request {
@@ -66,5 +67,18 @@ export class UserController {
   async updateProfile(@Req() req: AuthenticatedRequest, @Body() dto: UpdateProfileDto) {
     const userId = req.user?.sub;
     return this.service.updateProfile(userId ?? '', dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('profile')
+  async getProfile(@Req() req: AuthenticatedRequest) {
+    const userId = req.user?.sub;
+    return this.service.getProfile(userId ?? '');
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('family/member')
+  async getProfileByEmail(@Query() query: FindUserByEmailDto) {
+    return this.service.getProfileByEmail(query.email);
   }
 }

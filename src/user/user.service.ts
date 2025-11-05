@@ -34,11 +34,11 @@ export class UserService {
     return {
       access_token: this.jwt.sign(payload, {
         secret: process.env.JWT_ACCESS_SECRET,
-        expiresIn: process.env.JWT_ACCESS_TTL || '15m',
+        expiresIn: process.env.JWT_ACCESS_TTL || '15d',
       }),
       refresh_token: this.jwt.sign(payload, {
         secret: process.env.JWT_REFRESH_SECRET,
-        expiresIn: process.env.JWT_REFRESH_TTL || '7d',
+        expiresIn: process.env.JWT_REFRESH_TTL || '30d',
       }),
     };
   }
@@ -56,6 +56,23 @@ export class UserService {
     if (flag === null || flag === undefined) return undefined;
     if (typeof flag === 'boolean') return flag;
     return flag === 1;
+  }
+
+  private buildProfileResponse(user: UserDocument) {
+    return {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+      image: user.image ?? null,
+      coverImage: user.coverImage ?? null,
+      gender: user.gender ?? null,
+      bloodGroup: user.bloodGroup ?? null,
+      language: user.language ?? null,
+      birthday: user.birthday ?? null,
+      active: user.active === undefined ? null : user.active ? 1 : 0,
+      isPrimary: user.isPrimary === undefined ? null : user.isPrimary ? 1 : 0,
+      email_verified: user.email_verified,
+    };
   }
 
   private async issueOtp(user: UserDocument) {
@@ -252,20 +269,29 @@ export class UserService {
 
     return {
       message: 'Profile updated successfully.',
-      user: {
-        id: user._id,
-        name: user.name,
-        email: user.email,
-        image: user.image ?? null,
-        coverImage: user.coverImage ?? null,
-        gender: user.gender ?? null,
-        bloodGroup: user.bloodGroup ?? null,
-        language: user.language ?? null,
-        birthday: user.birthday ?? null,
-        active: user.active === undefined ? null : user.active ? 1 : 0,
-        isPrimary: user.isPrimary === undefined ? null : user.isPrimary ? 1 : 0,
-        email_verified: user.email_verified,
-      },
+      user: this.buildProfileResponse(user),
     };
+  }
+
+  async getProfile(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new UnauthorizedException('Invalid user context');
+    }
+
+    const user = await this.users.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return { user: this.buildProfileResponse(user) };
+  }
+
+  async getProfileByEmail(email: string) {
+    const user = await this.users.findOne({ email });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    return { user: this.buildProfileResponse(user) };
   }
 }
