@@ -32,13 +32,6 @@ export class SyncService {
       throw new NotFoundException('User not found');
     }
 
-    const mappedUsers =
-      payload.users?.map((profile) => ({
-        ...profile,
-        active: this.coerceBoolean(profile.active) ?? false,
-        isPrimary: this.coerceBoolean(profile.isPrimary) ?? false,
-      })) ?? [];
-
     const medicines =
       payload.medicines?.map((medicine) => ({
         ...medicine,
@@ -63,13 +56,11 @@ export class SyncService {
       { _id: user._id },
       {
         _id: user._id,
-        users: mappedUsers,
         medicines,
         doctors: payload.doctors ?? [],
         medicine_times: medicineTimes,
         medicine_taken: medicineTaken,
         user_family: payload.user_family ?? [],
-        android_metadata: payload.android_metadata ?? [],
         snapshot_date: payloadSnapshotDate ?? undefined,
         last_synced_at: new Date(),
       },

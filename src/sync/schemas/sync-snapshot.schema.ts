@@ -2,38 +2,6 @@ import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
 @Schema({ _id: false })
-export class DeviceUser {
-  @Prop({ required: true })
-  userId: number;
-
-  @Prop({ required: true })
-  name: string;
-
-  @Prop() image?: string | null;
-
-  @Prop() coverImage?: string | null;
-
-  @Prop({ required: true })
-  email: string;
-
-  @Prop() gender?: string | null;
-
-  @Prop() bloodGroup?: string | null;
-
-  @Prop() language?: string | null;
-
-  @Prop() birthday?: string | null;
-
-  @Prop({ required: true })
-  active: boolean;
-
-  @Prop({ required: true })
-  isPrimary: boolean;
-}
-
-const DeviceUserSchema = SchemaFactory.createForClass(DeviceUser);
-
-@Schema({ _id: false })
 export class SyncedMedicine {
   @Prop({ required: true })
   medId: number;
@@ -151,21 +119,10 @@ export class SyncedFamilyMember {
 
 const SyncedFamilyMemberSchema = SchemaFactory.createForClass(SyncedFamilyMember);
 
-@Schema({ _id: false })
-export class AndroidMetadata {
-  @Prop({ required: true })
-  locale: string;
-}
-
-const AndroidMetadataSchema = SchemaFactory.createForClass(AndroidMetadata);
-
 @Schema({ timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } })
 export class SyncSnapshot {
   @Prop({ type: Types.ObjectId, ref: 'User', required: true })
   _id: Types.ObjectId;
-
-  @Prop({ type: [DeviceUserSchema], default: [] })
-  users: DeviceUser[];
 
   @Prop({ type: [SyncedMedicineSchema], default: [] })
   medicines: SyncedMedicine[];
@@ -181,9 +138,6 @@ export class SyncSnapshot {
 
   @Prop({ type: [SyncedFamilyMemberSchema], default: [] })
   user_family: SyncedFamilyMember[];
-
-  @Prop({ type: [AndroidMetadataSchema], default: [] })
-  android_metadata: AndroidMetadata[];
 
   @Prop()
   snapshot_date?: Date;

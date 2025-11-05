@@ -10,6 +10,14 @@ export class User {
   @Prop({ required: true, select: false }) password_hash: string;
   @Prop({ default: false }) email_verified: boolean;
   @Prop({ type: Date }) email_verified_at?: Date;
+  @Prop({ default: null }) image?: string | null;
+  @Prop({ default: null }) coverImage?: string | null;
+  @Prop({ default: null }) gender?: string | null;
+  @Prop({ default: null }) bloodGroup?: string | null;
+  @Prop({ default: null }) language?: string | null;
+  @Prop({ default: null }) birthday?: string | null;
+  @Prop({ type: Boolean, default: true }) active?: boolean;
+  @Prop({ type: Boolean, default: true }) isPrimary?: boolean;
 }
 
 export interface UserMethods {

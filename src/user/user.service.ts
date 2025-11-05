@@ -1,5 +1,5 @@
 // user/user.service.ts
-import { BadRequestException, Injectable, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
 import { Model, Types } from 'mongoose';
@@ -11,6 +11,7 @@ import { PasswordReset, PasswordResetDocument } from './schemas/password-reset.s
 import { EmailVerification } from './schemas/email-verification.schema';
 import type { EmailVerificationModel } from './schemas/email-verification.schema';
 import { MailService } from '../mail/mail.service';
+import { UpdateProfileDto } from './dto/update-profile.dto';
 
 @Injectable()
 export class UserService {
@@ -43,11 +44,18 @@ export class UserService {
   }
 
   private generateOtp() {
-    return randomInt(0, 1_000_000).toString().padStart(6, '0');
+    if (this.isDevelopment()) return '1234';
+    return randomInt(0, 1_000_000).toString().padStart(4, '0');
   }
 
   private hashOtp(otp: string) {
     return createHash('sha256').update(otp).digest('hex');
+  }
+
+  private coerceFlag(flag?: number | boolean | null) {
+    if (flag === null || flag === undefined) return undefined;
+    if (typeof flag === 'boolean') return flag;
+    return flag === 1;
   }
 
   private async issueOtp(user: UserDocument) {
@@ -62,6 +70,10 @@ export class UserService {
     );
 
     await this.mail.sendRegistrationOtp(user.email, otp, user.name);
+  }
+
+  private isDevelopment() {
+    return process.env.NODE_ENV?.toLowerCase() === 'development';
   }
 
   async register(name: string, email: string, password: string) {
@@ -184,5 +196,76 @@ export class UserService {
 
     await this.resets.deleteMany({ user: pr.user });  // consume + invalidate others
     return { message: 'Password updated' };
+  }
+
+  async updateProfile(userId: string, dto: UpdateProfileDto) {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new UnauthorizedException('Invalid user context');
+    }
+
+    const user = await this.users.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    if (dto.email && dto.email !== user.email) {
+      const existing = await this.users.findOne({ email: dto.email, _id: { $ne: user._id } });
+      if (existing) {
+        throw new BadRequestException('Email already in use');
+      }
+      user.email = dto.email;
+      user.email_verified = false;
+      user.email_verified_at = undefined;
+    }
+
+    if (dto.name !== undefined) user.name = dto.name;
+    if (dto.image !== undefined) user.image = dto.image;
+    if (dto.coverImage !== undefined) user.coverImage = dto.coverImage;
+    if (dto.gender !== undefined) user.gender = dto.gender;
+    if (dto.bloodGroup !== undefined) user.bloodGroup = dto.bloodGroup;
+    if (dto.language !== undefined) user.language = dto.language;
+    if (dto.birthday !== undefined) user.birthday = dto.birthday;
+
+    if (dto.active !== undefined) {
+      if (dto.active === null) {
+        user.active = undefined;
+      } else {
+        const activeFlag = this.coerceFlag(dto.active);
+        if (activeFlag !== undefined) {
+          user.active = activeFlag;
+        }
+      }
+    }
+
+    if (dto.isPrimary !== undefined) {
+      if (dto.isPrimary === null) {
+        user.isPrimary = undefined;
+      } else {
+        const primaryFlag = this.coerceFlag(dto.isPrimary);
+        if (primaryFlag !== undefined) {
+          user.isPrimary = primaryFlag;
+        }
+      }
+    }
+
+    await user.save();
+
+    return {
+      message: 'Profile updated successfully.',
+      user: {
+        id: user._id,
+        name: user.name,
+        email: user.email,
+        image: user.image ?? null,
+        coverImage: user.coverImage ?? null,
+        gender: user.gender ?? null,
+        bloodGroup: user.bloodGroup ?? null,
+        language: user.language ?? null,
+        birthday: user.birthday ?? null,
+        active: user.active === undefined ? null : user.active ? 1 : 0,
+        isPrimary: user.isPrimary === undefined ? null : user.isPrimary ? 1 : 0,
+        email_verified: user.email_verified,
+      },
+    };
   }
 }

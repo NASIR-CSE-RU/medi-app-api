@@ -1,48 +1,6 @@
 import { Type } from 'class-transformer';
 import { IsArray, IsDateString, IsInt, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
 
-export class DeviceUserDto {
-  @IsInt()
-  userId: number;
-
-  @IsString()
-  @MaxLength(255)
-  name: string;
-
-  @IsOptional()
-  @IsString()
-  image?: string | null;
-
-  @IsOptional()
-  @IsString()
-  coverImage?: string | null;
-
-  @IsString()
-  @MaxLength(255)
-  email: string;
-
-  @IsOptional()
-  @IsString()
-  gender?: string | null;
-
-  @IsOptional()
-  @IsString()
-  bloodGroup?: string | null;
-
-  @IsOptional()
-  @IsString()
-  language?: string | null;
-
-  @IsOptional()
-  @IsString()
-  birthday?: string | null;
-
-  @IsInt()
-  active: number;
-
-  @IsInt()
-  isPrimary: number;
-}
 
 export class MedicineDto {
   @IsInt()
@@ -180,17 +138,8 @@ export class UserFamilyDto {
   status: string;
 }
 
-export class AndroidMetadataDto {
-  @IsString()
-  locale: string;
-}
 
 export class SyncPayloadDto {
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => DeviceUserDto)
-  users?: DeviceUserDto[];
 
   @IsOptional()
   @IsArray()
@@ -221,12 +170,6 @@ export class SyncPayloadDto {
   @ValidateNested({ each: true })
   @Type(() => UserFamilyDto)
   user_family?: UserFamilyDto[];
-
-  @IsOptional()
-  @IsArray()
-  @ValidateNested({ each: true })
-  @Type(() => AndroidMetadataDto)
-  android_metadata?: AndroidMetadataDto[];
 
   @IsOptional()
   @IsDateString()

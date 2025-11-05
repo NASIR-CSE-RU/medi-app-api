@@ -9,6 +9,11 @@ export class MailService {
   private readonly logger = new Logger(MailService.name);
 
   constructor() {
+    if (this.isDevelopment()) {
+      this.logger.warn('Development mode detected; real emails will be skipped.');
+      return;
+    }
+
     const host = process.env.MAIL_HOST;
     const port = process.env.MAIL_PORT ? Number(process.env.MAIL_PORT) : undefined;
     const user = process.env.MAIL_USER;
@@ -36,8 +41,9 @@ export class MailService {
     const payload = { ...options, from: options.from ?? from };
 
     if (!this.transporter) {
+      const reason = this.isDevelopment() ? 'Development mode' : 'Mail transport not configured';
       this.logger.log(
-        `Mail disabled. Subject "${payload.subject}" to ${payload.to}. Content: ${payload.text || payload.html}`,
+        `${reason}. Subject "${payload.subject}" to ${payload.to}. Content: ${payload.text || payload.html}`,
       );
       return;
     }
@@ -70,5 +76,9 @@ If you did not request this, you can safely ignore this email.`;
       text,
       html,
     });
+  }
+
+  private isDevelopment() {
+    return process.env.NODE_ENV?.toLowerCase() === 'development';
   }
 }

@@ -8,6 +8,7 @@ import { EmailVerification, EmailVerificationSchema } from './schemas/email-veri
 import { UserService } from './user.service';
 import { UserController } from './user.controller';
 import { MailService } from '../mail/mail.service';
+import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 
 @Module({
   imports: [
@@ -19,6 +20,6 @@ import { MailService } from '../mail/mail.service';
     JwtModule.register({}),
   ],
   controllers: [UserController],
-  providers: [UserService, MailService],
+  providers: [UserService, MailService, JwtAuthGuard],
 })
 export class UserModule {}
