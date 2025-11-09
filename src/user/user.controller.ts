@@ -10,6 +10,8 @@ import { ResendOtpDto } from './dto/resend-otp.dto';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { FindUserByEmailDto } from './dto/find-user-by-email.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { AddFamilyMemberDto } from './dto/add-family-member.dto';
+import { VerifyFamilyMemberDto } from './dto/verify-family-member.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub?: string };
@@ -74,6 +76,27 @@ export class UserController {
   async getProfile(@Req() req: AuthenticatedRequest) {
     const userId = req.user?.sub;
     return this.service.getProfile(userId ?? '');
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('family-member')
+  async addFamilyMember(@Req() req: AuthenticatedRequest, @Body() dto: AddFamilyMemberDto) {
+    const userId = req.user?.sub;
+    return this.service.addFamilyMember(userId ?? '', dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('family-members/verify')
+  async verifyFamilyMember(@Req() req: AuthenticatedRequest, @Body() dto: VerifyFamilyMemberDto) {
+    const userId = req.user?.sub;
+    return this.service.verifyFamilyMember(userId ?? '', dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('family-members')
+  async getFamilyMembers(@Req() req: AuthenticatedRequest) {
+    const userId = req.user?.sub;
+    return this.service.getFamilyMembers(userId ?? '');
   }
 
   @UseGuards(JwtAuthGuard)

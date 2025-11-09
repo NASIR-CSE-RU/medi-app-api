@@ -96,3 +96,9 @@ Nest is an MIT-licensed open source project. It can grow thanks to the sponsors 
 ## License
 
 Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+
+```
+pm2 delete pilmedic
+pm2 start npm --name='pilmedic' -- start
+pm2 save
+```

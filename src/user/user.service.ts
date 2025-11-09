@@ -12,6 +12,9 @@ import { EmailVerification } from './schemas/email-verification.schema';
 import type { EmailVerificationModel } from './schemas/email-verification.schema';
 import { MailService } from '../mail/mail.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
+import { AddFamilyMemberDto } from './dto/add-family-member.dto';
+import { VerifyFamilyMemberDto } from './dto/verify-family-member.dto';
+import { FamilyMember, FamilyMemberDocument } from './schemas/family-member.schema';
 
 @Injectable()
 export class UserService {
@@ -25,6 +28,8 @@ export class UserService {
     private readonly resets: Model<PasswordResetDocument>,
     @InjectModel(EmailVerification.name)
     private readonly verifications: EmailVerificationModel,
+    @InjectModel(FamilyMember.name)
+    private readonly familyMembers: Model<FamilyMemberDocument>,
     private readonly mail: MailService,
     private readonly jwt: JwtService,
   ) {}
@@ -75,6 +80,28 @@ export class UserService {
     };
   }
 
+  private buildFamilyMemberResponse(member: FamilyMemberDocument) {
+    const inviteeId =
+      member.invitee instanceof Types.ObjectId ? member.invitee.toHexString() : member.invitee ?? null;
+    return {
+      familyMemberId: inviteeId ?? member._id,
+      userId_fk: member.user instanceof Types.ObjectId ? member.user.toHexString() : member.user,
+      name: member.name,
+      email: member.email,
+      image: member.image ?? null,
+      status: member.status,
+    };
+  }
+
+  private buildUserSummary(user?: UserDocument | null) {
+    if (!user) return null;
+    return {
+      id: user._id,
+      name: user.name,
+      email: user.email,
+    };
+  }
+
   private async issueOtp(user: UserDocument) {
     const otp = this.generateOtp();
     const hash = this.hashOtp(otp);
@@ -87,6 +114,37 @@ export class UserService {
     );
 
     await this.mail.sendRegistrationOtp(user.email, otp, user.name);
+  }
+
+  private assignFamilyMemberOtp(member: FamilyMemberDocument) {
+    const otp = this.generateOtp();
+    member.otp_hash = this.hashOtp(otp);
+    member.otp_expires_at = new Date(Date.now() + UserService.OTP_TTL_MS);
+    member.otp_attempts = 0;
+    return otp;
+  }
+
+  private async ensureUserExistsForFamilyMember(member: FamilyMemberDocument) {
+    const existing = await this.users.findOne({ email: member.email });
+    if (existing) {
+      return { created: false, user: existing };
+    }
+
+    const user = new this.users({
+      name: member.name,
+      email: member.email,
+      image: member.image ?? null,
+      email_verified: true,
+      email_verified_at: new Date(),
+      active: true,
+      isPrimary: false,
+    });
+
+    const tempPassword = randomBytes(16).toString('hex');
+    await user.setPassword(tempPassword);
+    await user.save();
+
+    return { created: true, user };
   }
 
   private isDevelopment() {
@@ -293,5 +351,160 @@ export class UserService {
     }
 
     return { user: this.buildProfileResponse(user) };
+  }
+
+  async addFamilyMember(userId: string, dto: AddFamilyMemberDto) {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new UnauthorizedException('Invalid user context');
+    }
+
+    const user = await this.users.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const normalizedEmail = dto.email.trim().toLowerCase();
+
+    const existing = await this.familyMembers
+      .findOne({ user: user._id, email: normalizedEmail })
+      .select('+otp_hash +otp_attempts +otp_expires_at');
+
+    if (existing) {
+      const ensureResult = await this.ensureUserExistsForFamilyMember(existing);
+      existing.invitee = ensureResult.user?._id ?? null;
+
+      if (existing.status === 'verified') {
+        await existing.save();
+        const familyMember = this.buildFamilyMemberResponse(existing);
+        return {
+          message: 'Family member already verified.',
+          familyMemberId: familyMember.familyMemberId,
+          familyMember,
+          linkedUser: this.buildUserSummary(ensureResult.user),
+          linkedUserCreated: ensureResult.created,
+        };
+      }
+
+      const otp = this.assignFamilyMemberOtp(existing);
+      await existing.save();
+      await this.mail.sendFamilyMemberOtp(existing.email, otp, user.name, existing.name);
+
+      const familyMember = this.buildFamilyMemberResponse(existing);
+      return {
+        message: 'Pending family member found. A new verification code has been sent.',
+        familyMemberId: familyMember.familyMemberId,
+        familyMember,
+        linkedUser: this.buildUserSummary(ensureResult.user),
+        linkedUserCreated: ensureResult.created,
+      };
+    }
+
+    const member = new this.familyMembers({
+      user: user._id,
+      name: dto.name.trim(),
+      email: normalizedEmail,
+      image: dto.image ?? null,
+      status: 'pending',
+    });
+
+    const ensureResult = await this.ensureUserExistsForFamilyMember(member);
+    member.invitee = ensureResult.user?._id ?? null;
+
+    const otp = this.assignFamilyMemberOtp(member);
+    await member.save();
+
+    await this.mail.sendFamilyMemberOtp(member.email, otp, user.name, member.name);
+
+    const familyMember = this.buildFamilyMemberResponse(member);
+    return {
+      message: 'Family member added. Verification code sent.',
+      familyMemberId: familyMember.familyMemberId,
+      familyMember,
+      linkedUser: this.buildUserSummary(ensureResult.user),
+      linkedUserCreated: ensureResult.created,
+    };
+  }
+
+  async verifyFamilyMember(userId: string, dto: VerifyFamilyMemberDto) {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new UnauthorizedException('Invalid user context');
+    }
+
+    if (!Types.ObjectId.isValid(dto.familyMemberId)) {
+      throw new BadRequestException('Invalid family member reference.');
+    }    
+
+    const memberId = new Types.ObjectId(dto.familyMemberId);
+    const userObjectId = new Types.ObjectId(userId);
+    const member = await this.familyMembers
+      .findOne({ invitee: memberId, user: userObjectId })
+      .select('+otp_hash +otp_attempts +otp_expires_at');    
+
+    if (!member) {
+      throw new NotFoundException('Family member not found');
+    }
+
+    if (member.status === 'verified') {
+      const ensureResult = await this.ensureUserExistsForFamilyMember(member);
+      member.invitee = ensureResult.user?._id ?? null;
+      await member.save();
+      const familyMember = this.buildFamilyMemberResponse(member);
+      return {
+        message: 'Family member already verified.',
+        familyMemberId: familyMember.familyMemberId,
+        familyMember,
+        linkedUser: this.buildUserSummary(ensureResult.user),
+        linkedUserCreated: ensureResult.created,
+      };
+    }
+
+    if (!member.otp_hash || !member.otp_expires_at || member.otp_expires_at.getTime() < Date.now()) {
+      const otp = this.assignFamilyMemberOtp(member);
+      await member.save();
+      await this.mail.sendFamilyMemberOtp(member.email, otp);
+      throw new BadRequestException('Verification code expired. A new code has been sent.');
+    }
+
+    const incomingHash = this.hashOtp(dto.otp);
+    if (incomingHash !== member.otp_hash) {
+      member.otp_attempts = (member.otp_attempts ?? 0) + 1;
+      if (member.otp_attempts >= UserService.OTP_MAX_ATTEMPTS) {
+        const otp = this.assignFamilyMemberOtp(member);
+        await member.save();
+        await this.mail.sendFamilyMemberOtp(member.email, otp);
+        throw new BadRequestException('Too many invalid attempts. A new code has been sent.');
+      }
+
+      await member.save();
+      throw new BadRequestException('Invalid verification code.');
+    }
+
+    member.status = 'verified';
+    member.otp_hash = null;
+    member.otp_expires_at = null;
+    member.otp_attempts = 0;
+
+    const { created, user } = await this.ensureUserExistsForFamilyMember(member);
+    member.invitee = user?._id ?? null;
+    await member.save();
+
+    const familyMember = this.buildFamilyMemberResponse(member);
+
+    return {
+      message: 'Family member verified successfully.',
+      familyMemberId: familyMember.familyMemberId,
+      familyMember,
+      linkedUser: this.buildUserSummary(user),
+      linkedUserCreated: created,
+    };
+  }
+
+  async getFamilyMembers(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new UnauthorizedException('Invalid user context');
+    }
+    const userObjectId = new Types.ObjectId(userId);
+    const members = await this.familyMembers.find({ user: userObjectId });
+    return members.map((member) => this.buildFamilyMemberResponse(member));
   }
 }

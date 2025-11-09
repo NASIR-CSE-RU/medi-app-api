@@ -9,6 +9,7 @@ import { UserService } from './user.service';
 import { UserController } from './user.controller';
 import { MailService } from '../mail/mail.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { FamilyMember, FamilyMemberSchema } from './schemas/family-member.schema';
 
 @Module({
   imports: [
@@ -16,6 +17,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
       { name: User.name, schema: UserSchema },
       { name: PasswordReset.name, schema: PasswordResetSchema },
       { name: EmailVerification.name, schema: EmailVerificationSchema },
+      { name: FamilyMember.name, schema: FamilyMemberSchema },
     ]),
     JwtModule.register({}),
   ],

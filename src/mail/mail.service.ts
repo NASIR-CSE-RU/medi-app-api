@@ -78,6 +78,32 @@ If you did not request this, you can safely ignore this email.`;
     });
   }
 
+  async sendFamilyMemberOtp(email: string, otp: string, inviterName?: string, inviteeName?: string) {
+    const subject = 'Verify your Pilmedic family link';
+    const inviter = inviterName ? ` from ${inviterName}` : '';
+    const greeting = inviteeName ? `Hi ${inviteeName},` : 'Hello,';
+    const text = `${greeting}
+
+You have been added${inviter} as a family member on Pilmedic. Enter the code below in the app to confirm.
+
+${otp}
+
+This code expires in 10 minutes. If you did not expect this email, you can ignore it.`;
+
+    const html = `<p>${greeting}</p>
+<p>You have been added${inviter} as a family member on Pilmedic. Enter the code below in the app to confirm.</p>
+<p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${otp}</p>
+<p>This code expires in 10 minutes.</p>
+<p>If you did not expect this email, you can ignore it.</p>`;
+
+    await this.sendMail({
+      to: email,
+      subject,
+      text,
+      html,
+    });
+  }
+
   private isDevelopment() {
     return process.env.NODE_ENV?.toLowerCase() === 'development';
   }
