@@ -282,15 +282,18 @@ export class SyncService {
         message: 'Nothing to sync.',
         synced_at: syncedAt,
         snapshot_id: user._id,
+        data: await this.buildSnapshot(user._id),
       };
     }
 
     await Promise.all(operations);
+    const snapshot = await this.buildSnapshot(user._id);
 
     return {
       message: 'Sync completed successfully.',
       synced_at: syncedAt,
       snapshot_id: user._id,
+      data: snapshot,
     };
   }
 
