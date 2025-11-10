@@ -212,51 +212,80 @@ export class SyncService {
     payload: SyncPayloadDto,
   ) {
     const syncedAt = this.resolveSyncedAt(payload.snapshot_date);
+    const operations: Promise<unknown>[] = [];
+    let medicineMap: Map<number, Types.ObjectId> | undefined;
+    let timeMap: Map<number, Types.ObjectId> | undefined;
 
-    const doctors = (payload.doctors ?? []).map((doctor) => ({ ...doctor }));
-    const { medicines, medicineMap } = this.prepareMedicineDocuments(
-      payload.medicines,
-    );
-    const { medicineTimes, timeMap } = this.prepareMedicineTimeDocuments(
-      payload.medicine_times,
-      medicineMap,
-    );
-    const medicineTaken = this.prepareMedicineTakenDocuments(
-      payload.medicine_taken,
-      medicineMap,
-      timeMap,
-    );
+    if (payload.medicines !== undefined) {
+      const prepared = this.prepareMedicineDocuments(payload.medicines);
+      medicineMap = prepared.medicineMap;
+      operations.push(
+        this.replaceCollection(
+          this.medicines,
+          user._id,
+          prepared.medicines,
+          'medicines',
+          syncedAt,
+        ),
+      );
+    }
 
-    await Promise.all([
-      this.replaceCollection(
-        this.medicines,
-        user._id,
-        medicines,
-        'medicines',
-        syncedAt,
-      ),
-      this.replaceCollection(
-        this.doctors,
-        user._id,
-        doctors,
-        'doctors',
-        syncedAt,
-      ),
-      this.replaceCollection(
-        this.medicineTimes,
-        user._id,
-        medicineTimes,
-        'medicine_times',
-        syncedAt,
-      ),
-      this.replaceCollection(
-        this.medicineTaken,
-        user._id,
-        medicineTaken,
-        'medicine_taken',
-        syncedAt,
-      ),
-    ]);
+    if (payload.doctors !== undefined) {
+      const doctors = payload.doctors.map((doctor) => ({ ...doctor }));
+      operations.push(
+        this.replaceCollection(
+          this.doctors,
+          user._id,
+          doctors,
+          'doctors',
+          syncedAt,
+        ),
+      );
+    }
+
+    if (payload.medicine_times !== undefined) {
+      const prepared = this.prepareMedicineTimeDocuments(
+        payload.medicine_times,
+        medicineMap ?? new Map(),
+      );
+      timeMap = prepared.timeMap;
+      operations.push(
+        this.replaceCollection(
+          this.medicineTimes,
+          user._id,
+          prepared.medicineTimes,
+          'medicine_times',
+          syncedAt,
+        ),
+      );
+    }
+
+    if (payload.medicine_taken !== undefined) {
+      const prepared = this.prepareMedicineTakenDocuments(
+        payload.medicine_taken,
+        medicineMap ?? new Map(),
+        timeMap ?? new Map(),
+      );
+      operations.push(
+        this.replaceCollection(
+          this.medicineTaken,
+          user._id,
+          prepared,
+          'medicine_taken',
+          syncedAt,
+        ),
+      );
+    }
+
+    if (!operations.length) {
+      return {
+        message: 'Nothing to sync.',
+        synced_at: syncedAt,
+        snapshot_id: user._id,
+      };
+    }
+
+    await Promise.all(operations);
 
     return {
       message: 'Sync completed successfully.',
