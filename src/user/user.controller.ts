@@ -1,4 +1,14 @@
-import { Body, Controller, Get, HttpCode, Patch, Post, Query, Req, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Patch,
+  Post,
+  Query,
+  Req,
+  UseGuards,
+} from '@nestjs/common';
 import type { Request } from 'express';
 import { UserService } from './user.service';
 import { RegisterDto } from './dto/register.dto';
@@ -66,7 +76,10 @@ export class UserController {
 
   @UseGuards(JwtAuthGuard)
   @Patch('profile')
-  async updateProfile(@Req() req: AuthenticatedRequest, @Body() dto: UpdateProfileDto) {
+  async updateProfile(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: UpdateProfileDto,
+  ) {
     const userId = req.user?.sub;
     return this.service.updateProfile(userId ?? '', dto);
   }
@@ -80,14 +93,20 @@ export class UserController {
 
   @UseGuards(JwtAuthGuard)
   @Post('family-member')
-  async addFamilyMember(@Req() req: AuthenticatedRequest, @Body() dto: AddFamilyMemberDto) {
+  async addFamilyMember(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: AddFamilyMemberDto,
+  ) {
     const userId = req.user?.sub;
     return this.service.addFamilyMember(userId ?? '', dto);
   }
 
   @UseGuards(JwtAuthGuard)
   @Post('family-members/verify')
-  async verifyFamilyMember(@Req() req: AuthenticatedRequest, @Body() dto: VerifyFamilyMemberDto) {
+  async verifyFamilyMember(
+    @Req() req: AuthenticatedRequest,
+    @Body() dto: VerifyFamilyMemberDto,
+  ) {
     const userId = req.user?.sub;
     return this.service.verifyFamilyMember(userId ?? '', dto);
   }

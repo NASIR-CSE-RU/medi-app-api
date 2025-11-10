@@ -41,4 +41,7 @@ export type FamilyMemberDocument = HydratedDocument<FamilyMember>;
 
 export const FamilyMemberSchema = SchemaFactory.createForClass(FamilyMember);
 
-FamilyMemberSchema.index({ user: 1, email: 1 }, { unique: true, name: 'user_email_unique' });
+FamilyMemberSchema.index(
+  { user: 1, email: 1 },
+  { unique: true, name: 'user_email_unique' },
+);

@@ -1,10 +1,25 @@
-import { Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
-import { Model, Types } from 'mongoose';
+import { Model, Types, type FilterQuery } from 'mongoose';
 
 import { User } from '../user/schemas/user.schema';
 import type { UserDocument, UserMethods } from '../user/schemas/user.schema';
-import { SyncSnapshot, SyncSnapshotDocument } from './schemas/sync-snapshot.schema';
+import {
+  DocumentSnapshot,
+  DocumentSnapshotDocument,
+  UserDoctor,
+  UserDoctorDocument,
+  UserMedicine,
+  UserMedicineDocument,
+  UserMedicineTaken,
+  UserMedicineTakenDocument,
+  UserMedicineTime,
+  UserMedicineTimeDocument,
+} from './schemas/sync-snapshot.schema';
 import { SyncPayloadDto } from './dto/sync-payload.dto';
 
 interface UserLookupCriteria {
@@ -12,16 +27,28 @@ interface UserLookupCriteria {
   email?: string;
 }
 
+type WritableModel = Pick<Model<any>, 'deleteMany' | 'insertMany'>;
+
 @Injectable()
 export class SyncService {
   constructor(
     @InjectModel(User.name)
-    private readonly users: Model<User, {}, UserMethods>,
-    @InjectModel(SyncSnapshot.name)
-    private readonly snapshots: Model<SyncSnapshotDocument>,
+    private readonly users: Model<User, Record<string, never>, UserMethods>,
+    @InjectModel(UserMedicine.name)
+    private readonly medicines: Model<UserMedicineDocument>,
+    @InjectModel(UserDoctor.name)
+    private readonly doctors: Model<UserDoctorDocument>,
+    @InjectModel(UserMedicineTime.name)
+    private readonly medicineTimes: Model<UserMedicineTimeDocument>,
+    @InjectModel(UserMedicineTaken.name)
+    private readonly medicineTaken: Model<UserMedicineTakenDocument>,
+    @InjectModel(DocumentSnapshot.name)
+    private readonly snapshots: Model<DocumentSnapshotDocument>,
   ) {}
 
-  private coerceBoolean(value: number | boolean | null | undefined): boolean | null {
+  private coerceBoolean(
+    value: number | boolean | null | undefined,
+  ): boolean | null {
     if (value === null || value === undefined) return null;
     if (typeof value === 'boolean') return value;
     return value === 1;
@@ -46,77 +73,331 @@ export class SyncService {
     throw new UnauthorizedException('User context missing');
   }
 
-  private buildSnapshotUpdate(payload: SyncPayloadDto) {
-    const medicines =
-      payload.medicines?.map((medicine) => ({
-        ...medicine,
-        is_everyday: this.coerceBoolean(medicine.is_everyday),
-      })) ?? [];
-
-    const medicineTimes =
-      payload.medicine_times?.map((time) => ({
-        ...time,
-        isNew: this.coerceBoolean(time.isNew),
-      })) ?? [];
-
-    const medicineTaken =
-      payload.medicine_taken?.map((taken) => ({
-        ...taken,
-        is_taken: this.coerceBoolean(taken.is_taken) ?? false,
-      })) ?? [];
-
-    return {
-      medicines,
-      doctors: payload.doctors ?? [],
-      medicine_times: medicineTimes,
-      medicine_taken: medicineTaken,
-      user_family: payload.user_family ?? [],
-      snapshot_date: payload.snapshot_date ? new Date(payload.snapshot_date) : undefined,
-    };
+  private normalizeMedicines(payload?: SyncPayloadDto['medicines']) {
+    return (payload?.map((medicine) => ({
+      ...medicine,
+      is_everyday: this.coerceBoolean(medicine.is_everyday),
+    })) ?? []) as Record<string, unknown>[];
   }
 
-  private async persistSnapshot(user: UserDocument, payload: SyncPayloadDto) {
-    const update = this.buildSnapshotUpdate(payload);
+  private normalizeMedicineTimes(payload?: SyncPayloadDto['medicine_times']) {
+    return (payload?.map((time) => ({
+      ...time,
+      isNew: this.coerceBoolean(time.isNew),
+    })) ?? []) as Record<string, unknown>[];
+  }
 
-    const snapshot = await this.snapshots.findOneAndUpdate(
-      { _id: user._id },
-      { _id: user._id, ...update, last_synced_at: new Date() },
+  private normalizeMedicineTaken(payload?: SyncPayloadDto['medicine_taken']) {
+    return (payload?.map((taken) => ({
+      ...taken,
+      is_taken: this.coerceBoolean(taken.is_taken) ?? false,
+    })) ?? []) as Record<string, unknown>[];
+  }
+
+  private prepareMedicineDocuments(medicines?: SyncPayloadDto['medicines']) {
+    const normalized = this.normalizeMedicines(medicines);
+    const medicineMap = new Map<number, Types.ObjectId>();
+
+    const docs = normalized.map((medicine) => {
+      const { medId, userId_fk, ...rest } = medicine;
+      const documentId = new Types.ObjectId();
+      if (typeof medId === 'number') {
+        medicineMap.set(medId, documentId);
+      }
+
+      return {
+        ...rest,
+        _id: documentId,
+      } as Record<string, unknown>;
+    });
+
+    return { medicines: docs, medicineMap };
+  }
+
+  private prepareMedicineTimeDocuments(
+    medicineTimes: SyncPayloadDto['medicine_times'],
+    medicineMap: Map<number, Types.ObjectId>,
+  ) {
+    const normalized = this.normalizeMedicineTimes(medicineTimes);
+    const docs: Record<string, unknown>[] = [];
+    const timeMap = new Map<number, Types.ObjectId>();
+
+    normalized.forEach((time) => {
+      const { timeId, medicineId_fk, id, ...rest } = time;
+      const medicineId = medicineId_fk as number | undefined;
+      if (typeof medicineId !== 'number') return;
+      const medicineRef = medicineMap.get(medicineId);
+      if (!medicineRef) return;
+
+      const documentId = new Types.ObjectId();
+      const doc = {
+        ...rest,
+        _id: documentId,
+        medicine: medicineRef,
+      } as Record<string, unknown>;
+
+      docs.push(doc);
+
+      const timeExternalId = timeId as number | undefined;
+      if (typeof timeExternalId === 'number') {
+        timeMap.set(timeExternalId, documentId);
+      }
+    });
+
+    return { medicineTimes: docs, timeMap };
+  }
+
+  private prepareMedicineTakenDocuments(
+    takenPayload: SyncPayloadDto['medicine_taken'],
+    medicineMap: Map<number, Types.ObjectId>,
+    timeMap: Map<number, Types.ObjectId>,
+  ) {
+    const normalized = this.normalizeMedicineTaken(takenPayload);
+
+    return normalized
+      .map((taken) => {
+        const { takenId, medicineId_fk, timeId_fk, ...rest } = taken;
+        const medicineId = medicineId_fk as number | undefined;
+        const timeId = timeId_fk as number | undefined;
+        if (typeof medicineId !== 'number' || typeof timeId !== 'number') {
+          return null;
+        }
+
+        const medicineRef = medicineMap.get(medicineId);
+        const timeRef = timeMap.get(timeId);
+        if (!medicineRef || !timeRef) return null;
+
+        return {
+          ...rest,
+          medicine: medicineRef,
+          time: timeRef,
+        } as Record<string, unknown>;
+      })
+      .filter((entry): entry is Record<string, unknown> => entry !== null);
+  }
+
+  private resolveSyncedAt(snapshotDate?: string) {
+    if (!snapshotDate) return new Date();
+    const parsed = new Date(snapshotDate);
+    return Number.isNaN(parsed.getTime()) ? new Date() : parsed;
+  }
+
+  private async replaceCollection(
+    model: WritableModel,
+    userId: Types.ObjectId,
+    records: ReadonlyArray<Record<string, unknown>>,
+    documentName: string,
+    syncedAt: Date,
+  ) {
+    const documents = records.map((record) => ({
+      ...record,
+      user: userId,
+    }));
+
+    await model.deleteMany({ user: userId } as FilterQuery<any>).exec();
+
+    if (documents.length) {
+      await model.insertMany(documents);
+    }
+
+    await this.snapshots.findOneAndUpdate(
+      { user: userId, document_name: documentName },
+      { user: userId, document_name: documentName, updated_at: syncedAt },
       { upsert: true, new: true, setDefaultsOnInsert: true },
     );
+  }
+
+  private async persistCollections(
+    user: UserDocument,
+    payload: SyncPayloadDto,
+  ) {
+    const syncedAt = this.resolveSyncedAt(payload.snapshot_date);
+
+    const doctors = (payload.doctors ?? []).map((doctor) => ({ ...doctor }));
+    const { medicines, medicineMap } = this.prepareMedicineDocuments(
+      payload.medicines,
+    );
+    const { medicineTimes, timeMap } = this.prepareMedicineTimeDocuments(
+      payload.medicine_times,
+      medicineMap,
+    );
+    const medicineTaken = this.prepareMedicineTakenDocuments(
+      payload.medicine_taken,
+      medicineMap,
+      timeMap,
+    );
+
+    await Promise.all([
+      this.replaceCollection(
+        this.medicines,
+        user._id,
+        medicines,
+        'medicines',
+        syncedAt,
+      ),
+      this.replaceCollection(
+        this.doctors,
+        user._id,
+        doctors,
+        'doctors',
+        syncedAt,
+      ),
+      this.replaceCollection(
+        this.medicineTimes,
+        user._id,
+        medicineTimes,
+        'medicine_times',
+        syncedAt,
+      ),
+      this.replaceCollection(
+        this.medicineTaken,
+        user._id,
+        medicineTaken,
+        'medicine_taken',
+        syncedAt,
+      ),
+    ]);
 
     return {
       message: 'Sync completed successfully.',
-      synced_at: snapshot.last_synced_at,
-      snapshot_id: snapshot._id,
+      synced_at: syncedAt,
+      snapshot_id: user._id,
     };
   }
 
-  private async loadSnapshot(userId: Types.ObjectId) {
-    const snapshot = await this.snapshots.findById(userId).lean();
-    if (!snapshot) {
+  private extractRecord(record: Record<string, unknown>) {
+    const clone: Record<string, unknown> = { ...record };
+    const raw = {
+      id: clone._id,
+      user: clone.user,
+      medicine: clone.medicine,
+      time: clone.time,
+    };
+
+    delete clone._id;
+    delete clone.__v;
+    delete clone.createdAt;
+    delete clone.updatedAt;
+    delete clone.user;
+    delete clone.medicine;
+    delete clone.time;
+
+    return { data: clone, raw };
+  }
+
+  private formatMedicines(records: ReadonlyArray<Record<string, unknown>>) {
+    return records.map((record) => {
+      const { data, raw } = this.extractRecord(record);
+      return {
+        ...data,
+        medId: this.stringifyObjectId(raw.id),
+        userId_fk: this.stringifyObjectId(raw.user),
+      };
+    });
+  }
+
+  private formatDoctors(records: ReadonlyArray<Record<string, unknown>>) {
+    return records.map((record) => {
+      const { data, raw } = this.extractRecord(record);
+      return {
+        ...data,
+        docId: this.stringifyObjectId(raw.id),
+        userId_fk: this.stringifyObjectId(raw.user),
+      };
+    });
+  }
+
+  private formatMedicineTimes(records: ReadonlyArray<Record<string, unknown>>) {
+    return records.map((record) => {
+      const { data, raw } = this.extractRecord(record);
+      return {
+        ...data,
+        timeId: this.stringifyObjectId(raw.id),
+        medicineId_fk: this.stringifyObjectId(raw.medicine),
+      };
+    });
+  }
+
+  private formatMedicineTaken(records: ReadonlyArray<Record<string, unknown>>) {
+    return records.map((record) => {
+      const { data, raw } = this.extractRecord(record);
+      return {
+        ...data,
+        takenId: this.stringifyObjectId(raw.id),
+        medicineId_fk: this.stringifyObjectId(raw.medicine),
+        timeId_fk: this.stringifyObjectId(raw.time),
+      };
+    });
+  }
+
+  private stringifyObjectId(value: unknown) {
+    if (value === undefined || value === null || typeof value === 'string') {
+      return value ?? undefined;
+    }
+
+    if (value instanceof Types.ObjectId) {
+      return value.toHexString();
+    }
+
+    return value;
+  }
+
+  private async buildSnapshot(userId: Types.ObjectId) {
+    const [medicines, doctors, medicineTimes, medicineTaken, snapshots] =
+      await Promise.all([
+        this.medicines.find({ user: userId }).lean(),
+        this.doctors.find({ user: userId }).lean(),
+        this.medicineTimes.find({ user: userId }).lean(),
+        this.medicineTaken.find({ user: userId }).lean(),
+        this.snapshots.find({ user: userId }).lean(),
+      ]);
+
+    if (!snapshots.length) {
       throw new NotFoundException('No sync snapshot found for this user.');
     }
 
-    return snapshot;
+    const snapshotDate = snapshots.reduce<Date | null>((latest, entry) => {
+      if (!entry.updated_at) return latest;
+      if (!latest) return entry.updated_at;
+      return entry.updated_at > latest ? entry.updated_at : latest;
+    }, null);
+
+    return {
+      medicines: this.formatMedicines(medicines),
+      doctors: this.formatDoctors(doctors),
+      medicine_times: this.formatMedicineTimes(medicineTimes),
+      medicine_taken: this.formatMedicineTaken(medicineTaken),
+      snapshot_date: snapshotDate?.toISOString(),
+    };
   }
 
   async sync(userId: string, payload: SyncPayloadDto) {
     const user = await this.resolveUser({ id: userId });
-    return this.persistSnapshot(user, payload);
+    return this.persistCollections(user, payload);
   }
 
   async syncByEmail(email: string, payload: SyncPayloadDto) {
     const user = await this.resolveUser({ email });
-    return this.persistSnapshot(user, payload);
+    return this.persistCollections(user, payload);
   }
 
   async fetchSnapshot(userId: string) {
     const user = await this.resolveUser({ id: userId });
-    return this.loadSnapshot(user._id);
+    return this.buildSnapshot(user._id);
   }
 
   async fetchSnapshotByEmail(email: string) {
     const user = await this.resolveUser({ email });
-    return this.loadSnapshot(user._id);
+    return this.buildSnapshot(user._id);
+  }
+
+  async fetchSnapshotsInfo(criteria: UserLookupCriteria) {
+    const user = await this.resolveUser(criteria);
+    const snapshots = await this.snapshots.find({ user: user._id }).lean();
+
+    return snapshots.map((snapshot) => ({
+      document_name: snapshot.document_name,
+      updated_at: snapshot.updated_at?.toISOString() ?? null,
+    }));
   }
 }

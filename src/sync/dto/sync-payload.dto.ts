@@ -1,6 +1,13 @@
 import { Type } from 'class-transformer';
-import { IsArray, IsDateString, IsInt, IsOptional, IsString, MaxLength, ValidateNested } from 'class-validator';
-
+import {
+  IsArray,
+  IsDateString,
+  IsInt,
+  IsOptional,
+  IsString,
+  MaxLength,
+  ValidateNested,
+} from 'class-validator';
 
 export class MedicineDto {
   @IsInt()
@@ -138,9 +145,7 @@ export class UserFamilyDto {
   status: string;
 }
 
-
 export class SyncPayloadDto {
-
   @IsOptional()
   @IsArray()
   @ValidateNested({ each: true })

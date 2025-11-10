@@ -1,5 +1,10 @@
 // user/user.service.ts
-import { BadRequestException, Injectable, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import {
+  BadRequestException,
+  Injectable,
+  NotFoundException,
+  UnauthorizedException,
+} from '@nestjs/common';
 import { InjectModel } from '@nestjs/mongoose';
 import { JwtService } from '@nestjs/jwt';
 import { Model, Types } from 'mongoose';
@@ -7,14 +12,20 @@ import { createHash, randomBytes, randomInt } from 'crypto';
 
 import { User } from './schemas/user.schema';
 import type { UserDocument, UserMethods } from './schemas/user.schema';
-import { PasswordReset, PasswordResetDocument } from './schemas/password-reset.schema';
+import {
+  PasswordReset,
+  PasswordResetDocument,
+} from './schemas/password-reset.schema';
 import { EmailVerification } from './schemas/email-verification.schema';
 import type { EmailVerificationModel } from './schemas/email-verification.schema';
 import { MailService } from '../mail/mail.service';
 import { UpdateProfileDto } from './dto/update-profile.dto';
 import { AddFamilyMemberDto } from './dto/add-family-member.dto';
 import { VerifyFamilyMemberDto } from './dto/verify-family-member.dto';
-import { FamilyMember, FamilyMemberDocument } from './schemas/family-member.schema';
+import {
+  FamilyMember,
+  FamilyMemberDocument,
+} from './schemas/family-member.schema';
 
 @Injectable()
 export class UserService {
@@ -82,10 +93,15 @@ export class UserService {
 
   private buildFamilyMemberResponse(member: FamilyMemberDocument) {
     const inviteeId =
-      member.invitee instanceof Types.ObjectId ? member.invitee.toHexString() : member.invitee ?? null;
+      member.invitee instanceof Types.ObjectId
+        ? member.invitee.toHexString()
+        : (member.invitee ?? null);
     return {
       familyMemberId: inviteeId ?? member._id,
-      userId_fk: member.user instanceof Types.ObjectId ? member.user.toHexString() : member.user,
+      userId_fk:
+        member.user instanceof Types.ObjectId
+          ? member.user.toHexString()
+          : member.user,
       name: member.name,
       email: member.email,
       image: member.image ?? null,
@@ -152,7 +168,9 @@ export class UserService {
   }
 
   async register(name: string, email: string, password: string) {
-    const existing = await this.users.findOne({ email }).select('+password_hash');
+    const existing = await this.users
+      .findOne({ email })
+      .select('+password_hash');
 
     if (existing && existing.email_verified) {
       throw new BadRequestException('Email already in use');
@@ -176,21 +194,29 @@ export class UserService {
     if (!user) throw new UnauthorizedException('Invalid credentials');
 
     if (!user.email_verified) {
-      throw new UnauthorizedException('Please verify your email before logging in.');
+      throw new UnauthorizedException(
+        'Please verify your email before logging in.',
+      );
     }
 
     const ok = await user.comparePassword(password);
     if (!ok) throw new UnauthorizedException('Invalid credentials');
 
     const tokens = this.signTokens(user);
-    return { user: { id: user._id, name: user.name, email: user.email }, ...tokens };
+    return {
+      user: { id: user._id, name: user.name, email: user.email },
+      ...tokens,
+    };
   }
 
   async refresh(token: string) {
-    const payload = this.jwt.verify(token, { secret: process.env.JWT_REFRESH_SECRET });
+    const payload = this.jwt.verify(token, {
+      secret: process.env.JWT_REFRESH_SECRET,
+    });
     const user = await this.users.findById(payload.sub);
     if (!user) throw new UnauthorizedException();
-    if (!user.email_verified) throw new UnauthorizedException('Email verification required.');
+    if (!user.email_verified)
+      throw new UnauthorizedException('Email verification required.');
     return this.signTokens(user);
   }
 
@@ -209,8 +235,11 @@ export class UserService {
 
     const verification = await this.verifications.findOne({ user: user._id });
     if (!verification || verification.expires_at.getTime() < Date.now()) {
-      if (verification) await this.verifications.deleteOne({ _id: verification._id });
-      throw new BadRequestException('Verification code expired. Request a new one.');
+      if (verification)
+        await this.verifications.deleteOne({ _id: verification._id });
+      throw new BadRequestException(
+        'Verification code expired. Request a new one.',
+      );
     }
 
     const incomingHash = this.hashOtp(otp);
@@ -219,7 +248,10 @@ export class UserService {
       if (attempts >= UserService.OTP_MAX_ATTEMPTS) {
         await this.verifications.deleteOne({ _id: verification._id });
       } else {
-        await this.verifications.updateOne({ _id: verification._id }, { attempts });
+        await this.verifications.updateOne(
+          { _id: verification._id },
+          { attempts },
+        );
       }
       throw new BadRequestException('Invalid verification code.');
     }
@@ -261,7 +293,8 @@ export class UserService {
 
   async resetPassword(token: string, newPassword: string) {
     const pr = await this.resets.findOne({ token });
-    if (!pr || pr.expires_at < new Date()) throw new BadRequestException('Invalid or expired token');
+    if (!pr || pr.expires_at < new Date())
+      throw new BadRequestException('Invalid or expired token');
 
     const user = await this.users.findById(pr.user).select('+password_hash');
     if (!user) throw new BadRequestException('Invalid or expired token');
@@ -269,7 +302,7 @@ export class UserService {
     await user.setPassword(newPassword);
     await user.save();
 
-    await this.resets.deleteMany({ user: pr.user });  // consume + invalidate others
+    await this.resets.deleteMany({ user: pr.user }); // consume + invalidate others
     return { message: 'Password updated' };
   }
 
@@ -284,7 +317,10 @@ export class UserService {
     }
 
     if (dto.email && dto.email !== user.email) {
-      const existing = await this.users.findOne({ email: dto.email, _id: { $ne: user._id } });
+      const existing = await this.users.findOne({
+        email: dto.email,
+        _id: { $ne: user._id },
+      });
       if (existing) {
         throw new BadRequestException('Email already in use');
       }
@@ -387,11 +423,17 @@ export class UserService {
 
       const otp = this.assignFamilyMemberOtp(existing);
       await existing.save();
-      await this.mail.sendFamilyMemberOtp(existing.email, otp, user.name, existing.name);
+      await this.mail.sendFamilyMemberOtp(
+        existing.email,
+        otp,
+        user.name,
+        existing.name,
+      );
 
       const familyMember = this.buildFamilyMemberResponse(existing);
       return {
-        message: 'Pending family member found. A new verification code has been sent.',
+        message:
+          'Pending family member found. A new verification code has been sent.',
         familyMemberId: familyMember.familyMemberId,
         familyMember,
         linkedUser: this.buildUserSummary(ensureResult.user),
@@ -413,7 +455,12 @@ export class UserService {
     const otp = this.assignFamilyMemberOtp(member);
     await member.save();
 
-    await this.mail.sendFamilyMemberOtp(member.email, otp, user.name, member.name);
+    await this.mail.sendFamilyMemberOtp(
+      member.email,
+      otp,
+      user.name,
+      member.name,
+    );
 
     const familyMember = this.buildFamilyMemberResponse(member);
     return {
@@ -432,13 +479,13 @@ export class UserService {
 
     if (!Types.ObjectId.isValid(dto.familyMemberId)) {
       throw new BadRequestException('Invalid family member reference.');
-    }    
+    }
 
     const memberId = new Types.ObjectId(dto.familyMemberId);
     const userObjectId = new Types.ObjectId(userId);
     const member = await this.familyMembers
       .findOne({ invitee: memberId, user: userObjectId })
-      .select('+otp_hash +otp_attempts +otp_expires_at');    
+      .select('+otp_hash +otp_attempts +otp_expires_at');
 
     if (!member) {
       throw new NotFoundException('Family member not found');
@@ -458,11 +505,17 @@ export class UserService {
       };
     }
 
-    if (!member.otp_hash || !member.otp_expires_at || member.otp_expires_at.getTime() < Date.now()) {
+    if (
+      !member.otp_hash ||
+      !member.otp_expires_at ||
+      member.otp_expires_at.getTime() < Date.now()
+    ) {
       const otp = this.assignFamilyMemberOtp(member);
       await member.save();
       await this.mail.sendFamilyMemberOtp(member.email, otp);
-      throw new BadRequestException('Verification code expired. A new code has been sent.');
+      throw new BadRequestException(
+        'Verification code expired. A new code has been sent.',
+      );
     }
 
     const incomingHash = this.hashOtp(dto.otp);
@@ -472,7 +525,9 @@ export class UserService {
         const otp = this.assignFamilyMemberOtp(member);
         await member.save();
         await this.mail.sendFamilyMemberOtp(member.email, otp);
-        throw new BadRequestException('Too many invalid attempts. A new code has been sent.');
+        throw new BadRequestException(
+          'Too many invalid attempts. A new code has been sent.',
+        );
       }
 
       await member.save();
@@ -484,7 +539,8 @@ export class UserService {
     member.otp_expires_at = null;
     member.otp_attempts = 0;
 
-    const { created, user } = await this.ensureUserExistsForFamilyMember(member);
+    const { created, user } =
+      await this.ensureUserExistsForFamilyMember(member);
     member.invitee = user?._id ?? null;
     await member.save();
 

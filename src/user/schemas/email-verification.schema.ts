@@ -19,4 +19,5 @@ export class EmailVerification {
 
 export type EmailVerificationDocument = HydratedDocument<EmailVerification>;
 export type EmailVerificationModel = Model<EmailVerification>;
-export const EmailVerificationSchema = SchemaFactory.createForClass(EmailVerification);
+export const EmailVerificationSchema =
+  SchemaFactory.createForClass(EmailVerification);

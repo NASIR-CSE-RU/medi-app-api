@@ -10,21 +10,29 @@ export class MailService {
 
   constructor() {
     if (this.isDevelopment()) {
-      this.logger.warn('Development mode detected; real emails will be skipped.');
+      this.logger.warn(
+        'Development mode detected; real emails will be skipped.',
+      );
       return;
     }
 
     const host = process.env.MAIL_HOST;
-    const port = process.env.MAIL_PORT ? Number(process.env.MAIL_PORT) : undefined;
+    const port = process.env.MAIL_PORT
+      ? Number(process.env.MAIL_PORT)
+      : undefined;
     const user = process.env.MAIL_USER;
     const pass = process.env.MAIL_PASS;
     const secure =
       typeof process.env.MAIL_SECURE === 'string'
-        ? ['1', 'true', 'yes', 'on'].includes(process.env.MAIL_SECURE.toLowerCase())
+        ? ['1', 'true', 'yes', 'on'].includes(
+            process.env.MAIL_SECURE.toLowerCase(),
+          )
         : undefined;
 
     if (!host || !port) {
-      this.logger.warn('Mail transport not configured; emails will be logged instead.');
+      this.logger.warn(
+        'Mail transport not configured; emails will be logged instead.',
+      );
       return;
     }
 
@@ -41,7 +49,9 @@ export class MailService {
     const payload = { ...options, from: options.from ?? from };
 
     if (!this.transporter) {
-      const reason = this.isDevelopment() ? 'Development mode' : 'Mail transport not configured';
+      const reason = this.isDevelopment()
+        ? 'Development mode'
+        : 'Mail transport not configured';
       this.logger.log(
         `${reason}. Subject "${payload.subject}" to ${payload.to}. Content: ${payload.text || payload.html}`,
       );
@@ -78,7 +88,12 @@ If you did not request this, you can safely ignore this email.`;
     });
   }
 
-  async sendFamilyMemberOtp(email: string, otp: string, inviterName?: string, inviteeName?: string) {
+  async sendFamilyMemberOtp(
+    email: string,
+    otp: string,
+    inviterName?: string,
+    inviteeName?: string,
+  ) {
     const subject = 'Verify your Pilmedic family link';
     const inviter = inviterName ? ` from ${inviterName}` : '';
     const greeting = inviteeName ? `Hi ${inviteeName},` : 'Hello,';

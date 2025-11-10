@@ -2,7 +2,9 @@
 import * as Joi from 'joi';
 
 export const envValidationSchema = Joi.object({
-  NODE_ENV: Joi.string().valid('development','production','test').default('development'),
+  NODE_ENV: Joi.string()
+    .valid('development', 'production', 'test')
+    .default('development'),
   APP_PORT: Joi.number().default(3000),
 
   // Accept mongodb / mongodb+srv and trim stray spaces
@@ -11,7 +13,10 @@ export const envValidationSchema = Joi.object({
     .uri({ scheme: ['mongodb', 'mongodb+srv'] })
     .required(),
   MONGO_DB: Joi.string().trim().default('healthapp'),
-  MONGO_SERVER_SELECTION_TIMEOUT_MS: Joi.number().integer().min(1000).default(10000),
+  MONGO_SERVER_SELECTION_TIMEOUT_MS: Joi.number()
+    .integer()
+    .min(1000)
+    .default(10000),
   MONGO_TLS_ALLOW_INVALID_CERTS: Joi.boolean().default(false),
   MONGO_TLS_ALLOW_INVALID_HOSTNAMES: Joi.boolean().default(false),
 

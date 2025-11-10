@@ -20,17 +20,23 @@ const toBoolean = (value?: string): boolean | undefined => {
 export default registerAs('mongodb', () => {
   const options: Record<string, unknown> = {};
 
-  const serverSelectionTimeout = Number(process.env.MONGO_SERVER_SELECTION_TIMEOUT_MS);
+  const serverSelectionTimeout = Number(
+    process.env.MONGO_SERVER_SELECTION_TIMEOUT_MS,
+  );
   if (!Number.isNaN(serverSelectionTimeout) && serverSelectionTimeout > 0) {
     options.serverSelectionTimeoutMS = serverSelectionTimeout;
   }
 
-  const allowInvalidCerts = toBoolean(process.env.MONGO_TLS_ALLOW_INVALID_CERTS);
+  const allowInvalidCerts = toBoolean(
+    process.env.MONGO_TLS_ALLOW_INVALID_CERTS,
+  );
   if (allowInvalidCerts === true) {
     options.tlsAllowInvalidCertificates = true;
   }
 
-  const allowInvalidHostnames = toBoolean(process.env.MONGO_TLS_ALLOW_INVALID_HOSTNAMES);
+  const allowInvalidHostnames = toBoolean(
+    process.env.MONGO_TLS_ALLOW_INVALID_HOSTNAMES,
+  );
   if (allowInvalidHostnames === true) {
     options.tlsAllowInvalidHostnames = true;
   }

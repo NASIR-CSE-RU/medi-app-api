@@ -1,13 +1,17 @@
 import { Prop, Schema, SchemaFactory } from '@nestjs/mongoose';
 import { HydratedDocument, Types } from 'mongoose';
 
-@Schema({ _id: false })
-export class SyncedMedicine {
-  @Prop({ required: true })
-  medId: number;
+const userRef = {
+  type: Types.ObjectId,
+  ref: 'User',
+  required: true,
+  index: true,
+};
 
-  @Prop({ required: true })
-  userId_fk: number;
+@Schema({ collection: 'medicines', timestamps: true })
+export class UserMedicine {
+  @Prop(userRef)
+  user: Types.ObjectId;
 
   @Prop({ required: true })
   name: string;
@@ -30,15 +34,13 @@ export class SyncedMedicine {
   @Prop() note?: string | null;
 }
 
-const SyncedMedicineSchema = SchemaFactory.createForClass(SyncedMedicine);
+export type UserMedicineDocument = HydratedDocument<UserMedicine>;
+export const UserMedicineSchema = SchemaFactory.createForClass(UserMedicine);
 
-@Schema({ _id: false })
-export class SyncedDoctor {
-  @Prop({ required: true })
-  docId: number;
-
-  @Prop({ required: true })
-  userId_fk: number;
+@Schema({ collection: 'doctors', timestamps: true })
+export class UserDoctor {
+  @Prop(userRef)
+  user: Types.ObjectId;
 
   @Prop({ required: true })
   name: string;
@@ -53,18 +55,16 @@ export class SyncedDoctor {
   @Prop() nextAppointment?: string | null;
 }
 
-const SyncedDoctorSchema = SchemaFactory.createForClass(SyncedDoctor);
+export type UserDoctorDocument = HydratedDocument<UserDoctor>;
+export const UserDoctorSchema = SchemaFactory.createForClass(UserDoctor);
 
-@Schema({ _id: false })
-export class SyncedMedicineTime {
-  @Prop({ required: true })
-  id: string;
+@Schema({ collection: 'medicine_times', timestamps: true })
+export class UserMedicineTime {
+  @Prop(userRef)
+  user: Types.ObjectId;
 
-  @Prop({ required: true })
-  timeId: number;
-
-  @Prop({ required: true })
-  medicineId_fk: number;
+  @Prop({ type: Types.ObjectId, ref: UserMedicine.name, index: true })
+  medicine?: Types.ObjectId;
 
   @Prop({ required: true })
   time: string;
@@ -74,18 +74,20 @@ export class SyncedMedicineTime {
   @Prop() isNew?: boolean | null;
 }
 
-const SyncedMedicineTimeSchema = SchemaFactory.createForClass(SyncedMedicineTime);
+export type UserMedicineTimeDocument = HydratedDocument<UserMedicineTime>;
+export const UserMedicineTimeSchema =
+  SchemaFactory.createForClass(UserMedicineTime);
 
-@Schema({ _id: false })
-export class SyncedMedicineTaken {
-  @Prop({ required: true })
-  takenId: number;
+@Schema({ collection: 'medicine_taken', timestamps: true })
+export class UserMedicineTaken {
+  @Prop(userRef)
+  user: Types.ObjectId;
 
-  @Prop({ required: true })
-  medicineId_fk: number;
+  @Prop({ type: Types.ObjectId, ref: UserMedicine.name })
+  medicine?: Types.ObjectId;
 
-  @Prop({ required: true })
-  timeId_fk: number;
+  @Prop({ type: Types.ObjectId, ref: UserMedicineTime.name })
+  time?: Types.ObjectId;
 
   @Prop({ required: true })
   date: string;
@@ -96,55 +98,23 @@ export class SyncedMedicineTaken {
   @Prop() taken_at?: string | null;
 }
 
-const SyncedMedicineTakenSchema = SchemaFactory.createForClass(SyncedMedicineTaken);
+export type UserMedicineTakenDocument = HydratedDocument<UserMedicineTaken>;
+export const UserMedicineTakenSchema =
+  SchemaFactory.createForClass(UserMedicineTaken);
 
-@Schema({ _id: false })
-export class SyncedFamilyMember {
-  @Prop({ required: true })
-  ufId: number;
-
-  @Prop({ required: true })
-  userId_fk: number;
-
-  @Prop({ required: true })
-  name: string;
-
-  @Prop() email?: string | null;
-
-  @Prop() image?: string | null;
+@Schema({ collection: 'snapshots' })
+export class DocumentSnapshot {
+  @Prop(userRef)
+  user: Types.ObjectId;
 
   @Prop({ required: true })
-  status: string;
+  document_name: string;
+
+  @Prop({ type: Date, default: () => new Date() })
+  updated_at: Date;
 }
 
-const SyncedFamilyMemberSchema = SchemaFactory.createForClass(SyncedFamilyMember);
-
-@Schema({ timestamps: { createdAt: 'created_at', updatedAt: 'updated_at' } })
-export class SyncSnapshot {
-  @Prop({ type: Types.ObjectId, ref: 'User', required: true })
-  _id: Types.ObjectId;
-
-  @Prop({ type: [SyncedMedicineSchema], default: [] })
-  medicines: SyncedMedicine[];
-
-  @Prop({ type: [SyncedDoctorSchema], default: [] })
-  doctors: SyncedDoctor[];
-
-  @Prop({ type: [SyncedMedicineTimeSchema], default: [] })
-  medicine_times: SyncedMedicineTime[];
-
-  @Prop({ type: [SyncedMedicineTakenSchema], default: [] })
-  medicine_taken: SyncedMedicineTaken[];
-
-  @Prop({ type: [SyncedFamilyMemberSchema], default: [] })
-  user_family: SyncedFamilyMember[];
-
-  @Prop()
-  snapshot_date?: Date;
-
-  @Prop({ type: Date, default: () => new Date(), index: true })
-  last_synced_at: Date;
-}
-
-export type SyncSnapshotDocument = HydratedDocument<SyncSnapshot>;
-export const SyncSnapshotSchema = SchemaFactory.createForClass(SyncSnapshot);
+export type DocumentSnapshotDocument = HydratedDocument<DocumentSnapshot>;
+export const DocumentSnapshotSchema =
+  SchemaFactory.createForClass(DocumentSnapshot);
+DocumentSnapshotSchema.index({ user: 1, document_name: 1 }, { unique: true });
