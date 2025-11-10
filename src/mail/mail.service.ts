@@ -88,6 +88,33 @@ If you did not request this, you can safely ignore this email.`;
     });
   }
 
+  async sendPasswordResetOtp(email: string, otp: string, name?: string) {
+    const subject = 'Your Pilmedic password reset code';
+    const greeting = name ? `Hi ${name},` : 'Hello,';
+    const text = `${greeting}
+
+Use the verification code below to reset your Pilmedic password.
+
+${otp}
+
+This code expires in 10 minutes.
+
+If you did not request this, you can safely ignore this email.`;
+
+    const html = `<p>${greeting}</p>
+<p>Use the verification code below to reset your Pilmedic password.</p>
+<p style="font-size:24px;font-weight:bold;letter-spacing:4px;">${otp}</p>
+<p>This code expires in 10 minutes.</p>
+<p>If you did not request this, you can ignore this email.</p>`;
+
+    await this.sendMail({
+      to: email,
+      subject,
+      text,
+      html,
+    });
+  }
+
   async sendFamilyMemberOtp(
     email: string,
     otp: string,

@@ -16,6 +16,10 @@ import {
   PasswordReset,
   PasswordResetDocument,
 } from './schemas/password-reset.schema';
+import {
+  PasswordResetOtp,
+  PasswordResetOtpDocument,
+} from './schemas/password-reset-otp.schema';
 import { EmailVerification } from './schemas/email-verification.schema';
 import type { EmailVerificationModel } from './schemas/email-verification.schema';
 import { MailService } from '../mail/mail.service';
@@ -37,6 +41,8 @@ export class UserService {
     private readonly users: Model<User, {}, UserMethods>,
     @InjectModel(PasswordReset.name)
     private readonly resets: Model<PasswordResetDocument>,
+    @InjectModel(PasswordResetOtp.name)
+    private readonly resetOtps: Model<PasswordResetOtpDocument>,
     @InjectModel(EmailVerification.name)
     private readonly verifications: EmailVerificationModel,
     @InjectModel(FamilyMember.name)
@@ -304,6 +310,63 @@ export class UserService {
 
     await this.resets.deleteMany({ user: pr.user }); // consume + invalidate others
     return { message: 'Password updated' };
+  }
+
+  async requestPasswordResetOtp(email: string) {
+    const user = await this.users.findOne({ email });
+    if (!user) return;
+
+    const otp = this.generateOtp();
+    const expiresAt = new Date(Date.now() + UserService.OTP_TTL_MS);
+    await this.resetOtps.findOneAndUpdate(
+      { user: user._id },
+      {
+        user: user._id,
+        otp_hash: this.hashOtp(otp),
+        expires_at: expiresAt,
+        attempts: 0,
+      },
+      { upsert: true, new: true, setDefaultsOnInsert: true },
+    );
+
+    if (!this.isDevelopment()) {
+      await this.mail.sendPasswordResetOtp(user.email, otp, user.name);
+    }
+  }
+
+  async resetPasswordWithOtp(email: string, otp: string, newPassword: string) {
+    const user = await this.users.findOne({ email }).select('+password_hash');
+    if (!user) throw new BadRequestException('Invalid or expired code.');
+
+    const request = await this.resetOtps.findOne({ user: user._id });
+    if (!request || request.expires_at.getTime() < Date.now()) {
+      if (request) await this.resetOtps.deleteOne({ _id: request._id });
+      throw new BadRequestException('Invalid or expired code.');
+    }
+
+    const incomingHash = this.hashOtp(otp);
+    if (incomingHash !== request.otp_hash) {
+      const attempts = request.attempts + 1;
+      if (attempts >= UserService.OTP_MAX_ATTEMPTS) {
+        await this.resetOtps.deleteOne({ _id: request._id });
+      } else {
+        await this.resetOtps.updateOne(
+          { _id: request._id },
+          { attempts },
+        );
+      }
+      throw new BadRequestException('Invalid verification code.');
+    }
+
+    await user.setPassword(newPassword);
+    await user.save();
+
+    await Promise.all([
+      this.resetOtps.deleteOne({ _id: request._id }),
+      this.resets.deleteMany({ user: user._id }),
+    ]);
+
+    return { message: 'Password updated successfully.' };
   }
 
   async updateProfile(userId: string, dto: UpdateProfileDto) {

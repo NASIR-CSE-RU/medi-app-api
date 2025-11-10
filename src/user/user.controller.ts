@@ -22,6 +22,8 @@ import { FindUserByEmailDto } from './dto/find-user-by-email.dto';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { AddFamilyMemberDto } from './dto/add-family-member.dto';
 import { VerifyFamilyMemberDto } from './dto/verify-family-member.dto';
+import { RequestResetOtpDto } from './dto/request-reset-otp.dto';
+import { ConfirmResetOtpDto } from './dto/confirm-reset-otp.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub?: string };
@@ -72,6 +74,25 @@ export class UserController {
   @Post('reset-password')
   async reset(@Body() dto: ResetDto) {
     return this.service.resetPassword(dto.token, dto.password);
+  }
+
+  @HttpCode(200)
+  @Post('password-reset/otp/request')
+  async requestOtp(@Body() dto: RequestResetOtpDto) {
+    await this.service.requestPasswordResetOtp(dto.email);
+    return {
+      message: 'If the email exists, a verification code has been sent.',
+    };
+  }
+
+  @HttpCode(200)
+  @Post('password-reset/otp/confirm')
+  async confirmOtp(@Body() dto: ConfirmResetOtpDto) {
+    return this.service.resetPasswordWithOtp(
+      dto.email,
+      dto.otp,
+      dto.password,
+    );
   }
 
   @UseGuards(JwtAuthGuard)

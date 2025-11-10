@@ -8,6 +8,10 @@ import {
   PasswordResetSchema,
 } from './schemas/password-reset.schema';
 import {
+  PasswordResetOtp,
+  PasswordResetOtpSchema,
+} from './schemas/password-reset-otp.schema';
+import {
   EmailVerification,
   EmailVerificationSchema,
 } from './schemas/email-verification.schema';
@@ -25,6 +29,7 @@ import {
     MongooseModule.forFeature([
       { name: User.name, schema: UserSchema },
       { name: PasswordReset.name, schema: PasswordResetSchema },
+      { name: PasswordResetOtp.name, schema: PasswordResetOtpSchema },
       { name: EmailVerification.name, schema: EmailVerificationSchema },
       { name: FamilyMember.name, schema: FamilyMemberSchema },
     ]),
