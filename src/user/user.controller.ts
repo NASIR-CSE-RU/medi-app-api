@@ -123,7 +123,7 @@ export class UserController {
   }
 
   @UseGuards(JwtAuthGuard)
-  @Post('family-members/verify')
+  @Post('family-member/verify')
   async verifyFamilyMember(
     @Req() req: AuthenticatedRequest,
     @Body() dto: VerifyFamilyMemberDto,
