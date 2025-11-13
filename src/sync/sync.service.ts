@@ -54,6 +54,23 @@ export class SyncService {
     return value === 1;
   }
 
+  private normalizePayloadId(value: unknown): string | null {
+    if (typeof value === 'string') {
+      const trimmed = value.trim();
+      return trimmed.length ? trimmed : null;
+    }
+
+    if (value instanceof Types.ObjectId) {
+      return value.toHexString();
+    }
+
+    if (typeof value === 'number' && !Number.isNaN(value)) {
+      return value.toString();
+    }
+
+    return null;
+  }
+
   private async resolveUser(criteria: UserLookupCriteria) {
     if (criteria.id) {
       if (!Types.ObjectId.isValid(criteria.id)) {
@@ -96,13 +113,14 @@ export class SyncService {
 
   private prepareMedicineDocuments(medicines?: SyncPayloadDto['medicines']) {
     const normalized = this.normalizeMedicines(medicines);
-    const medicineMap = new Map<number, Types.ObjectId>();
+    const medicineMap = new Map<string, Types.ObjectId>();
 
     const docs = normalized.map((medicine) => {
       const { medId, userId_fk, ...rest } = medicine;
       const documentId = new Types.ObjectId();
-      if (typeof medId === 'number') {
-        medicineMap.set(medId, documentId);
+      const mapKey = this.normalizePayloadId(medId);
+      if (mapKey) {
+        medicineMap.set(mapKey, documentId);
       }
 
       return {
@@ -116,17 +134,17 @@ export class SyncService {
 
   private prepareMedicineTimeDocuments(
     medicineTimes: SyncPayloadDto['medicine_times'],
-    medicineMap: Map<number, Types.ObjectId>,
+    medicineMap: Map<string, Types.ObjectId>,
   ) {
     const normalized = this.normalizeMedicineTimes(medicineTimes);
     const docs: Record<string, unknown>[] = [];
-    const timeMap = new Map<number, Types.ObjectId>();
+    const timeMap = new Map<string, Types.ObjectId>();
 
     normalized.forEach((time) => {
       const { timeId, medicineId_fk, id, ...rest } = time;
-      const medicineId = medicineId_fk as number | undefined;
-      if (typeof medicineId !== 'number') return;
-      const medicineRef = medicineMap.get(medicineId);
+      const medicineKey = this.normalizePayloadId(medicineId_fk);
+      if (!medicineKey) return;
+      const medicineRef = medicineMap.get(medicineKey);
       if (!medicineRef) return;
 
       const documentId = new Types.ObjectId();
@@ -138,9 +156,9 @@ export class SyncService {
 
       docs.push(doc);
 
-      const timeExternalId = timeId as number | undefined;
-      if (typeof timeExternalId === 'number') {
-        timeMap.set(timeExternalId, documentId);
+      const timeKey = this.normalizePayloadId(timeId);
+      if (timeKey) {
+        timeMap.set(timeKey, documentId);
       }
     });
 
@@ -149,22 +167,20 @@ export class SyncService {
 
   private prepareMedicineTakenDocuments(
     takenPayload: SyncPayloadDto['medicine_taken'],
-    medicineMap: Map<number, Types.ObjectId>,
-    timeMap: Map<number, Types.ObjectId>,
+    medicineMap: Map<string, Types.ObjectId>,
+    timeMap: Map<string, Types.ObjectId>,
   ) {
     const normalized = this.normalizeMedicineTaken(takenPayload);
 
     return normalized
       .map((taken) => {
         const { takenId, medicineId_fk, timeId_fk, ...rest } = taken;
-        const medicineId = medicineId_fk as number | undefined;
-        const timeId = timeId_fk as number | undefined;
-        if (typeof medicineId !== 'number' || typeof timeId !== 'number') {
-          return null;
-        }
+        const medicineKey = this.normalizePayloadId(medicineId_fk);
+        const timeKey = this.normalizePayloadId(timeId_fk);
+        if (!medicineKey || !timeKey) return null;
 
-        const medicineRef = medicineMap.get(medicineId);
-        const timeRef = timeMap.get(timeId);
+        const medicineRef = medicineMap.get(medicineKey);
+        const timeRef = timeMap.get(timeKey);
         if (!medicineRef || !timeRef) return null;
 
         return {
@@ -213,8 +229,8 @@ export class SyncService {
   ) {
     const syncedAt = this.resolveSyncedAt(payload.snapshot_date);
     const operations: Promise<unknown>[] = [];
-    let medicineMap: Map<number, Types.ObjectId> | undefined;
-    let timeMap: Map<number, Types.ObjectId> | undefined;
+    let medicineMap: Map<string, Types.ObjectId> | undefined;
+    let timeMap: Map<string, Types.ObjectId> | undefined;
 
     if (payload.medicines !== undefined) {
       const prepared = this.prepareMedicineDocuments(payload.medicines);
@@ -246,7 +262,7 @@ export class SyncService {
     if (payload.medicine_times !== undefined) {
       const prepared = this.prepareMedicineTimeDocuments(
         payload.medicine_times,
-        medicineMap ?? new Map(),
+        medicineMap ?? new Map<string, Types.ObjectId>(),
       );
       timeMap = prepared.timeMap;
       operations.push(
@@ -263,8 +279,8 @@ export class SyncService {
     if (payload.medicine_taken !== undefined) {
       const prepared = this.prepareMedicineTakenDocuments(
         payload.medicine_taken,
-        medicineMap ?? new Map(),
-        timeMap ?? new Map(),
+        medicineMap ?? new Map<string, Types.ObjectId>(),
+        timeMap ?? new Map<string, Types.ObjectId>(),
       );
       operations.push(
         this.replaceCollection(

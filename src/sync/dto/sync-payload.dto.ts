@@ -10,11 +10,11 @@ import {
 } from 'class-validator';
 
 export class MedicineDto {
-  @IsInt()
-  medId: number;
+  @IsString()
+  medId: string;
 
-  @IsInt()
-  userId_fk: number;
+  @IsString()
+  userId_fk: string;
 
   @IsString()
   @MaxLength(255)
@@ -53,11 +53,11 @@ export class MedicineDto {
 }
 
 export class DoctorDto {
-  @IsInt()
-  docId: number;
+  @IsString()
+  docId: string;
 
-  @IsInt()
-  userId_fk: number;
+  @IsString()
+  userId_fk: string;
 
   @IsString()
   @MaxLength(255)
@@ -84,11 +84,11 @@ export class MedicineTimeDto {
   @IsString()
   id: string;
 
-  @IsInt()
-  timeId: number;
+  @IsString()
+  timeId: string;
 
-  @IsInt()
-  medicineId_fk: number;
+  @IsString()
+  medicineId_fk: string;
 
   @IsString()
   time: string;
@@ -103,14 +103,14 @@ export class MedicineTimeDto {
 }
 
 export class MedicineTakenDto {
-  @IsInt()
-  takenId: number;
+  @IsString()
+  takenId: string;
 
-  @IsInt()
-  medicineId_fk: number;
+  @IsString()
+  medicineId_fk: string;
 
-  @IsInt()
-  timeId_fk: number;
+  @IsString()
+  timeId_fk: string;
 
   @IsString()
   date: string;
@@ -124,11 +124,11 @@ export class MedicineTakenDto {
 }
 
 export class UserFamilyDto {
-  @IsInt()
-  ufId: number;
+  @IsString()
+  ufId: string;
 
-  @IsInt()
-  userId_fk: number;
+  @IsString()
+  userId_fk: string;
 
   @IsString()
   name: string;
