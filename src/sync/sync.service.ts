@@ -313,7 +313,11 @@ export class SyncService {
     };
   }
 
-  private extractRecord(record: Record<string, unknown>) {
+  private extractRecord(
+    record: Record<string, unknown>,
+    options?: { keepTime?: boolean },
+  ) {
+    const keepTime = options?.keepTime ?? false;
     const clone: Record<string, unknown> = { ...record };
     const raw = {
       id: clone._id,
@@ -328,7 +332,9 @@ export class SyncService {
     delete clone.updatedAt;
     delete clone.user;
     delete clone.medicine;
-    delete clone.time;
+    if (!keepTime) {
+      delete clone.time;
+    }
 
     return { data: clone, raw };
   }
@@ -357,7 +363,7 @@ export class SyncService {
 
   private formatMedicineTimes(records: ReadonlyArray<Record<string, unknown>>) {
     return records.map((record) => {
-      const { data, raw } = this.extractRecord(record);
+      const { data, raw } = this.extractRecord(record, { keepTime: true });
       return {
         ...data,
         timeId: this.stringifyObjectId(raw.id),
