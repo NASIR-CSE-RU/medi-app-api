@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Patch,
@@ -143,5 +144,12 @@ export class UserController {
   @Get('family-member')
   async getProfileByEmail(@Query() query: FindUserByEmailDto) {
     return this.service.getProfileByEmail(query.email);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete()
+  async deleteAccount(@Req() req: AuthenticatedRequest) {
+    const userId = req.user?.sub;
+    return this.service.deleteAccount(userId ?? '');
   }
 }

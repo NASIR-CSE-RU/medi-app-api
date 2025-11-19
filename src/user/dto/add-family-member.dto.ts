@@ -8,8 +8,4 @@ export class AddFamilyMemberDto {
   @IsEmail()
   @MaxLength(191)
   email: string;
-
-  @IsOptional()
-  @IsString()
-  image?: string | null;
 }

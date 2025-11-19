@@ -17,14 +17,6 @@ export class UpdateProfileDto {
   name?: string;
 
   @IsOptional()
-  @IsString()
-  image?: string | null;
-
-  @IsOptional()
-  @IsString()
-  coverImage?: string | null;
-
-  @IsOptional()
   @IsEmail()
   @MaxLength(255)
   email?: string;

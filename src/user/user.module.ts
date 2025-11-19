@@ -20,6 +20,18 @@ import { UserController } from './user.controller';
 import { MailService } from '../mail/mail.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import {
+  DocumentSnapshot,
+  DocumentSnapshotSchema,
+  UserDoctor,
+  UserDoctorSchema,
+  UserMedicine,
+  UserMedicineSchema,
+  UserMedicineTaken,
+  UserMedicineTakenSchema,
+  UserMedicineTime,
+  UserMedicineTimeSchema,
+} from '../sync/schemas/sync-snapshot.schema';
+import {
   FamilyMember,
   FamilyMemberSchema,
 } from './schemas/family-member.schema';
@@ -32,6 +44,11 @@ import {
       { name: PasswordResetOtp.name, schema: PasswordResetOtpSchema },
       { name: EmailVerification.name, schema: EmailVerificationSchema },
       { name: FamilyMember.name, schema: FamilyMemberSchema },
+      { name: UserMedicine.name, schema: UserMedicineSchema },
+      { name: UserDoctor.name, schema: UserDoctorSchema },
+      { name: UserMedicineTime.name, schema: UserMedicineTimeSchema },
+      { name: UserMedicineTaken.name, schema: UserMedicineTakenSchema },
+      { name: DocumentSnapshot.name, schema: DocumentSnapshotSchema },
     ]),
     JwtModule.register({}),
   ],

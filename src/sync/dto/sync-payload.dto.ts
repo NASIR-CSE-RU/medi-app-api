@@ -22,10 +22,6 @@ export class MedicineDto {
 
   @IsOptional()
   @IsString()
-  image?: string | null;
-
-  @IsOptional()
-  @IsString()
   start_date?: string | null;
 
   @IsString()
@@ -136,10 +132,6 @@ export class UserFamilyDto {
   @IsOptional()
   @IsString()
   email?: string | null;
-
-  @IsOptional()
-  @IsString()
-  image?: string | null;
 
   @IsString()
   status: string;

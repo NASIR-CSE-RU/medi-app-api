@@ -21,9 +21,6 @@ export class FamilyMember {
   @Prop({ required: true, maxlength: 191 })
   email: string;
 
-  @Prop({ default: null })
-  image?: string | null;
-
   @Prop({ type: String, enum: ['pending', 'verified'], default: 'pending' })
   status: FamilyMemberStatus;
 

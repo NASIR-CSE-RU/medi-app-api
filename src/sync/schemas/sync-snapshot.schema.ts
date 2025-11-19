@@ -16,8 +16,6 @@ export class UserMedicine {
   @Prop({ required: true })
   name: string;
 
-  @Prop() image?: string | null;
-
   @Prop() start_date?: string | null;
 
   @Prop({ required: true })

@@ -30,6 +30,18 @@ import {
   FamilyMember,
   FamilyMemberDocument,
 } from './schemas/family-member.schema';
+import {
+  DocumentSnapshot,
+  DocumentSnapshotDocument,
+  UserDoctor,
+  UserDoctorDocument,
+  UserMedicine,
+  UserMedicineDocument,
+  UserMedicineTaken,
+  UserMedicineTakenDocument,
+  UserMedicineTime,
+  UserMedicineTimeDocument,
+} from '../sync/schemas/sync-snapshot.schema';
 
 @Injectable()
 export class UserService {
@@ -47,6 +59,16 @@ export class UserService {
     private readonly verifications: EmailVerificationModel,
     @InjectModel(FamilyMember.name)
     private readonly familyMembers: Model<FamilyMemberDocument>,
+    @InjectModel(UserMedicine.name)
+    private readonly userMedicines: Model<UserMedicineDocument>,
+    @InjectModel(UserDoctor.name)
+    private readonly userDoctors: Model<UserDoctorDocument>,
+    @InjectModel(UserMedicineTime.name)
+    private readonly userMedicineTimes: Model<UserMedicineTimeDocument>,
+    @InjectModel(UserMedicineTaken.name)
+    private readonly userMedicineTaken: Model<UserMedicineTakenDocument>,
+    @InjectModel(DocumentSnapshot.name)
+    private readonly documentSnapshots: Model<DocumentSnapshotDocument>,
     private readonly mail: MailService,
     private readonly jwt: JwtService,
   ) {}
@@ -85,8 +107,6 @@ export class UserService {
       id: user._id,
       name: user.name,
       email: user.email,
-      image: user.image ?? null,
-      coverImage: user.coverImage ?? null,
       gender: user.gender ?? null,
       bloodGroup: user.bloodGroup ?? null,
       language: user.language ?? null,
@@ -110,7 +130,6 @@ export class UserService {
           : member.user,
       name: member.name,
       email: member.email,
-      image: member.image ?? null,
       status: member.status,
     };
   }
@@ -155,7 +174,6 @@ export class UserService {
     const user = new this.users({
       name: member.name,
       email: member.email,
-      image: member.image ?? null,
       email_verified: true,
       email_verified_at: new Date(),
       active: true,
@@ -393,8 +411,6 @@ export class UserService {
     }
 
     if (dto.name !== undefined) user.name = dto.name;
-    if (dto.image !== undefined) user.image = dto.image;
-    if (dto.coverImage !== undefined) user.coverImage = dto.coverImage;
     if (dto.gender !== undefined) user.gender = dto.gender;
     if (dto.bloodGroup !== undefined) user.bloodGroup = dto.bloodGroup;
     if (dto.language !== undefined) user.language = dto.language;
@@ -508,7 +524,6 @@ export class UserService {
       user: user._id,
       name: dto.name.trim(),
       email: normalizedEmail,
-      image: dto.image ?? null,
       status: 'pending',
     });
 
@@ -624,6 +639,107 @@ export class UserService {
     }
     const userObjectId = new Types.ObjectId(userId);
     const members = await this.familyMembers.find({ user: userObjectId });
-    return members.map((member) => this.buildFamilyMemberResponse(member));
+    if (!members.length) return [];
+
+    const inviteeIds = members
+      .map((member) => {
+        if (!member.invitee) return null;
+        if (member.invitee instanceof Types.ObjectId) {
+          return member.invitee;
+        }
+        if (
+          typeof member.invitee === 'string' &&
+          Types.ObjectId.isValid(member.invitee)
+        ) {
+          return new Types.ObjectId(member.invitee);
+        }
+        return null;
+      })
+      .filter((id): id is Types.ObjectId => id !== null);
+
+    const normalizedEmails = members
+      .map((member) => member.email?.trim().toLowerCase())
+      .filter((email): email is string => Boolean(email));
+
+    const orConditions: Record<string, unknown>[] = [];
+    if (inviteeIds.length) {
+      orConditions.push({ _id: { $in: inviteeIds } });
+    }
+    if (normalizedEmails.length) {
+      orConditions.push({ email: { $in: normalizedEmails } });
+    }
+
+    let existingUsers: Array<{ _id: Types.ObjectId; email: string }> = [];
+    if (orConditions.length > 0) {
+      existingUsers = (await this.users
+        .find({ $or: orConditions })
+        .select('_id email')
+        .lean()) as Array<{ _id: Types.ObjectId; email: string }>;
+    }
+
+    const existingUserIds = new Set(
+      existingUsers
+        .map((user) =>
+          user._id instanceof Types.ObjectId
+            ? user._id.toHexString()
+            : String(user._id),
+        )
+        .filter((id): id is string => Boolean(id)),
+    );
+
+    const existingUserEmails = new Set(
+      existingUsers
+        .map((user) =>
+          typeof user.email === 'string' ? user.email.toLowerCase() : undefined,
+        )
+        .filter((email): email is string => Boolean(email)),
+    );
+
+    return members.map((member) => {
+      const response = this.buildFamilyMemberResponse(member);
+      const inviteeKey =
+        member.invitee instanceof Types.ObjectId
+          ? member.invitee.toHexString()
+          : typeof member.invitee === 'string'
+            ? member.invitee
+            : null;
+      const emailKey = member.email?.trim().toLowerCase();
+      const hasLinkedUser =
+        (inviteeKey && existingUserIds.has(inviteeKey)) ||
+        (emailKey && existingUserEmails.has(emailKey));
+      if (!hasLinkedUser) {
+        return { ...response, status: 'inactive' as const };
+      }
+      return response;
+    });
+  }
+
+  async deleteAccount(userId: string) {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new UnauthorizedException('Invalid user context');
+    }
+
+    const user = await this.users.findById(userId);
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const userObjectId = user._id;
+
+    await Promise.all([
+      this.resets.deleteMany({ user: userObjectId }),
+      this.resetOtps.deleteMany({ user: userObjectId }),
+      this.verifications.deleteOne({ user: userObjectId }),
+      this.familyMembers.deleteMany({ user: userObjectId }),
+      this.userMedicines.deleteMany({ user: userObjectId }),
+      this.userDoctors.deleteMany({ user: userObjectId }),
+      this.userMedicineTimes.deleteMany({ user: userObjectId }),
+      this.userMedicineTaken.deleteMany({ user: userObjectId }),
+      this.documentSnapshots.deleteMany({ user: userObjectId }),
+    ]);
+
+    await user.deleteOne();
+
+    return { message: 'Account deleted successfully.' };
   }
 }
