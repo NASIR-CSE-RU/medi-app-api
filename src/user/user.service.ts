@@ -111,8 +111,8 @@ export class UserService {
       bloodGroup: user.bloodGroup ?? null,
       language: user.language ?? null,
       birthday: user.birthday ?? null,
-      active: user.active === undefined ? null : user.active ? 1 : 0,
-      isPrimary: user.isPrimary === undefined ? null : user.isPrimary ? 1 : 0,
+      active: !!user.active,
+      isPrimary: !!user.isPrimary,
       email_verified: user.email_verified,
     };
   }
