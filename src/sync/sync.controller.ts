@@ -51,7 +51,10 @@ export class SyncController {
 
   @UseGuards(JwtAuthGuard)
   @Get('snapshots')
-  async getSnapshotsInfo(@Req() req: AuthenticatedRequest, @Query() query: SnapshotQueryDto) {
+  async getSnapshotsInfo(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: SnapshotQueryDto,
+  ) {
     const criteria =
       query.user_id || query.email
         ? { id: query.user_id, email: query.email }

@@ -89,11 +89,7 @@ export class UserController {
   @HttpCode(200)
   @Post('password-reset/otp/confirm')
   async confirmOtp(@Body() dto: ConfirmResetOtpDto) {
-    return this.service.resetPasswordWithOtp(
-      dto.email,
-      dto.otp,
-      dto.password,
-    );
+    return this.service.resetPasswordWithOtp(dto.email, dto.otp, dto.password);
   }
 
   @UseGuards(JwtAuthGuard)

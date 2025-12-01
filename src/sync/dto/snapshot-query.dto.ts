@@ -9,4 +9,3 @@ export class SnapshotQueryDto {
   @IsEmail()
   email?: string;
 }
-

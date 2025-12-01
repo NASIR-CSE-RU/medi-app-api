@@ -1,64 +1,29 @@
 import { Injectable, Logger } from '@nestjs/common';
-import * as nodemailer from 'nodemailer';
-
-type Transporter = nodemailer.Transporter | null;
+import { IPayload, MailProvider } from './providers/mail-provider.interface';
+import { ZohoMailService } from './providers/zoho-mail.service';
 
 @Injectable()
 export class MailService {
-  private transporter: Transporter = null;
   private readonly logger = new Logger(MailService.name);
+  private readonly provider: MailProvider;
 
   constructor() {
-    if (this.isDevelopment()) {
-      this.logger.warn(
-        'Development mode detected; real emails will be skipped.',
-      );
-      return;
-    }
-
-    const host = process.env.MAIL_HOST;
-    const port = process.env.MAIL_PORT
-      ? Number(process.env.MAIL_PORT)
-      : undefined;
-    const user = process.env.MAIL_USER;
-    const pass = process.env.MAIL_PASS;
-    const secure =
-      typeof process.env.MAIL_SECURE === 'string'
-        ? ['1', 'true', 'yes', 'on'].includes(
-            process.env.MAIL_SECURE.toLowerCase(),
-          )
-        : undefined;
-
-    if (!host || !port) {
-      this.logger.warn(
-        'Mail transport not configured; emails will be logged instead.',
-      );
-      return;
-    }
-
-    this.transporter = nodemailer.createTransport({
-      host,
-      port,
-      secure: secure ?? port === 465,
-      auth: user && pass ? { user, pass } : undefined,
-    });
+    this.provider = this.createProvider();
   }
 
-  async sendMail(options: nodemailer.SendMailOptions) {
-    const from = process.env.MAIL_FROM || process.env.MAIL_USER;
-    const payload = { ...options, from: options.from ?? from };
+  async sendMail(payload: IPayload) {
 
-    if (!this.transporter) {
-      const reason = this.isDevelopment()
-        ? 'Development mode'
-        : 'Mail transport not configured';
-      this.logger.log(
-        `${reason}. Subject "${payload.subject}" to ${payload.to}. Content: ${payload.text || payload.html}`,
+    if (this.isDevelopment()) {
+      this.logMail(
+        'Development mode',
+        payload.text,
+        payload.subject,
+        payload.to,
       );
       return;
     }
 
-    await this.transporter.sendMail(payload);
+    await this.provider.sendEmail(payload);
   }
 
   async sendRegistrationOtp(email: string, otp: string, name?: string) {
@@ -149,4 +114,25 @@ This code expires in 10 minutes. If you did not expect this email, you can ignor
   private isDevelopment() {
     return process.env.NODE_ENV?.toLowerCase() === 'development';
   }
+
+  private logMail(
+    reason: string,
+    content: unknown,
+    subject?: string,
+    to?: string,
+  ) {
+    this.logger.log(
+      `${reason}. Subject "${subject ?? ''}" to ${to}. Content: ${content}`,
+    );
+  }
+
+  private createProvider(): MailProvider {
+    const provider = (process.env.MAIL_PROVIDER || '').toLowerCase();
+    switch (provider) {
+      case 'zoho':
+      default:
+        return new ZohoMailService(this.logger);
+    }
+  }
+
 }

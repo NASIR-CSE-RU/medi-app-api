@@ -368,10 +368,7 @@ export class UserService {
       if (attempts >= UserService.OTP_MAX_ATTEMPTS) {
         await this.resetOtps.deleteOne({ _id: request._id });
       } else {
-        await this.resetOtps.updateOne(
-          { _id: request._id },
-          { attempts },
-        );
+        await this.resetOtps.updateOne({ _id: request._id }, { attempts });
       }
       throw new BadRequestException('Invalid verification code.');
     }
