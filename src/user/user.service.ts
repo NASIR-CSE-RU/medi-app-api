@@ -89,7 +89,7 @@ export class UserService {
 
   private generateOtp() {
     if (this.isDevelopment()) return '1234';
-    return randomInt(0, 1_000_000).toString().padStart(4, '0');
+    return randomInt(0, 10_000).toString().padStart(4, '0');
   }
 
   private hashOtp(otp: string) {

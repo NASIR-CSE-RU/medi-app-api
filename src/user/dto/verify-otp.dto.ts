@@ -5,6 +5,6 @@ export class VerifyOtpDto {
   email: string;
 
   @IsNotEmpty()
-  @Length(6, 6)
+  @Length(4, 4)
   otp: string;
 }
