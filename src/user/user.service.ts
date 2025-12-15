@@ -476,6 +476,11 @@ export class UserService {
     }
 
     const normalizedEmail = dto.email.trim().toLowerCase();
+    const normalizedUserEmail = user.email?.trim().toLowerCase();
+
+    if (normalizedEmail === normalizedUserEmail) {
+      throw new BadRequestException('You cannot add yourself as a family member.');
+    }
 
     const existing = await this.familyMembers
       .findOne({ user: user._id, email: normalizedEmail })
