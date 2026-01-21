@@ -30,6 +30,10 @@ export class UserMedicine {
   @Prop() taken_way?: string | null;
 
   @Prop() note?: string | null;
+
+  @Prop() color?: number | null;
+
+  @Prop({ default: true }) isAlarm?: boolean | null;
 }
 
 export type UserMedicineDocument = HydratedDocument<UserMedicine>;

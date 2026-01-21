@@ -1,6 +1,7 @@
 import { Type } from 'class-transformer';
 import {
   IsArray,
+  IsBoolean,
   IsDateString,
   IsInt,
   IsOptional,
@@ -46,6 +47,14 @@ export class MedicineDto {
   @IsOptional()
   @IsString()
   note?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  color?: number | null;
+
+  @IsOptional()
+  @IsBoolean()
+  isAlarm?: boolean | null;
 }
 
 export class DoctorDto {

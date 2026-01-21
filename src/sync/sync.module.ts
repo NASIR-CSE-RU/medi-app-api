@@ -3,6 +3,7 @@ import { JwtModule } from '@nestjs/jwt';
 import { MongooseModule } from '@nestjs/mongoose';
 
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { FamilyMember, FamilyMemberSchema } from '../user/schemas/family-member.schema';
 import { User, UserSchema } from '../user/schemas/user.schema';
 import { SyncController } from './sync.controller';
 import { SyncService } from './sync.service';
@@ -28,6 +29,7 @@ import {
       { name: UserMedicineTime.name, schema: UserMedicineTimeSchema },
       { name: UserMedicineTaken.name, schema: UserMedicineTakenSchema },
       { name: DocumentSnapshot.name, schema: DocumentSnapshotSchema },
+      { name: FamilyMember.name, schema: FamilyMemberSchema },
     ]),
     JwtModule.register({}),
   ],

@@ -9,6 +9,10 @@ import { Model, Types, type FilterQuery } from 'mongoose';
 import { User } from '../user/schemas/user.schema';
 import type { UserDocument, UserMethods } from '../user/schemas/user.schema';
 import {
+  FamilyMember,
+  FamilyMemberDocument,
+} from '../user/schemas/family-member.schema';
+import {
   DocumentSnapshot,
   DocumentSnapshotDocument,
   UserDoctor,
@@ -34,6 +38,8 @@ export class SyncService {
   constructor(
     @InjectModel(User.name)
     private readonly users: Model<User, Record<string, never>, UserMethods>,
+    @InjectModel(FamilyMember.name)
+    private readonly familyMembers: Model<FamilyMemberDocument>,
     @InjectModel(UserMedicine.name)
     private readonly medicines: Model<UserMedicineDocument>,
     @InjectModel(UserDoctor.name)
@@ -94,6 +100,7 @@ export class SyncService {
     return (payload?.map((medicine) => ({
       ...medicine,
       is_everyday: this.coerceBoolean(medicine.is_everyday),
+      isAlarm: this.coerceBoolean(medicine.isAlarm) ?? true,
     })) ?? []) as Record<string, unknown>[];
   }
 
@@ -342,8 +349,15 @@ export class SyncService {
   private formatMedicines(records: ReadonlyArray<Record<string, unknown>>) {
     return records.map((record) => {
       const { data, raw } = this.extractRecord(record);
+      const isAlarm =
+        this.coerceBoolean(
+          data.isAlarm as number | boolean | null | undefined,
+        ) ?? true;
+      const color = (data.color as number | null | undefined) ?? -11791;
       return {
         ...data,
+        color,
+        isAlarm,
         medId: this.stringifyObjectId(raw.id),
         userId_fk: this.stringifyObjectId(raw.user),
       };
@@ -384,6 +398,92 @@ export class SyncService {
     });
   }
 
+  private async formatFamilyMembersWithData(
+    records: ReadonlyArray<Record<string, unknown>>,
+  ) {
+    if (!records.length) return [];
+
+    const inviteeIds = records
+      .map((record) => record.invitee)
+      .filter(
+        (invitee): invitee is Types.ObjectId =>
+          invitee instanceof Types.ObjectId,
+      );
+    const emails = records
+      .map((record) =>
+        typeof record.email === 'string'
+          ? record.email.trim().toLowerCase()
+          : null,
+      )
+      .filter((email): email is string => Boolean(email));
+
+    const orConditions: Record<string, unknown>[] = [];
+    if (inviteeIds.length) {
+      orConditions.push({ _id: { $in: inviteeIds } });
+    }
+    if (emails.length) {
+      orConditions.push({ email: { $in: emails } });
+    }
+
+    let users: Array<{ _id: Types.ObjectId; email?: string | null }> = [];
+    if (orConditions.length) {
+      users = (await this.users
+        .find({ $or: orConditions })
+        .select('_id email')
+        .lean()) as Array<{ _id: Types.ObjectId; email?: string | null }>;
+    }
+
+    const usersById = new Map(
+      users.map((user) => [user._id.toHexString(), user]),
+    );
+    const usersByEmail = new Map<string, { _id: Types.ObjectId; email?: string | null }>();
+    for (const user of users) {
+      if (user.email) {
+        usersByEmail.set(user.email.toLowerCase(), user);
+      }
+    }
+
+    return Promise.all(
+      records.map(async (record) => {
+        const base = {
+          ufId: this.stringifyObjectId(record._id),
+          userId_fk: this.stringifyObjectId(record.user),
+          name: record.name,
+          email: record.email ?? null,
+          status: record.status,
+        };
+
+        const invitee = record.invitee;
+        let linkedUser: { _id: Types.ObjectId } | undefined;
+        if (invitee instanceof Types.ObjectId) {
+          linkedUser = usersById.get(invitee.toHexString());
+        } else if (
+          typeof invitee === 'string' &&
+          Types.ObjectId.isValid(invitee)
+        ) {
+          linkedUser = usersById.get(invitee);
+        }
+
+        if (!linkedUser) {
+          const emailKey =
+            typeof record.email === 'string'
+              ? record.email.trim().toLowerCase()
+              : null;
+          if (emailKey) {
+            linkedUser = usersByEmail.get(emailKey);
+          }
+        }
+
+        if (!linkedUser) {
+          return { ...base, data: null };
+        }
+
+        const data = await this.buildSnapshotSafe(linkedUser._id);
+        return { ...base, data };
+      }),
+    );
+  }
+
   private stringifyObjectId(value: unknown) {
     if (value === undefined || value === null || typeof value === 'string') {
       return value ?? undefined;
@@ -396,14 +496,30 @@ export class SyncService {
     return value;
   }
 
-  private async buildSnapshot(userId: Types.ObjectId) {
-    const [medicines, doctors, medicineTimes, medicineTaken, snapshots] =
+  private async buildSnapshot(
+    userId: Types.ObjectId,
+    options?: { includeFamilyMembers?: boolean },
+  ) {
+    const includeFamilyMembers = options?.includeFamilyMembers ?? true;
+    const [
+      medicines,
+      doctors,
+      medicineTimes,
+      medicineTaken,
+      snapshots,
+      familyMembers,
+    ] =
       await Promise.all([
         this.medicines.find({ user: userId }).lean(),
         this.doctors.find({ user: userId }).lean(),
         this.medicineTimes.find({ user: userId }).lean(),
         this.medicineTaken.find({ user: userId }).lean(),
         this.snapshots.find({ user: userId }).lean(),
+        includeFamilyMembers
+          ? this.familyMembers
+              .find({ user: userId, status: 'verified' })
+              .lean()
+          : Promise.resolve([]),
       ]);
 
     if (!snapshots.length) {
@@ -416,13 +532,33 @@ export class SyncService {
       return entry.updated_at > latest ? entry.updated_at : latest;
     }, null);
 
-    return {
+    const snapshot = {
       medicines: this.formatMedicines(medicines),
       doctors: this.formatDoctors(doctors),
       medicine_times: this.formatMedicineTimes(medicineTimes),
       medicine_taken: this.formatMedicineTaken(medicineTaken),
       snapshot_date: snapshotDate?.toISOString(),
     };
+
+    if (includeFamilyMembers) {
+      return {
+        ...snapshot,
+        'family-members': await this.formatFamilyMembersWithData(familyMembers),
+      };
+    }
+
+    return snapshot;
+  }
+
+  private async buildSnapshotSafe(userId: Types.ObjectId) {
+    try {
+      return await this.buildSnapshot(userId, { includeFamilyMembers: false });
+    } catch (error) {
+      if (error instanceof NotFoundException) {
+        return null;
+      }
+      throw error;
+    }
   }
 
   async sync(userId: string, payload: SyncPayloadDto) {

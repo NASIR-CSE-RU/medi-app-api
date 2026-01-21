@@ -640,7 +640,10 @@ export class UserService {
       throw new UnauthorizedException('Invalid user context');
     }
     const userObjectId = new Types.ObjectId(userId);
-    const members = await this.familyMembers.find({ user: userObjectId });
+    const members = await this.familyMembers.find({
+      user: userObjectId,
+      status: 'verified',
+    });
     if (!members.length) return [];
 
     const inviteeIds = members
@@ -714,6 +717,26 @@ export class UserService {
       }
       return response;
     });
+  }
+
+  async removeFamilyMember(userId: string, email: string) {
+    if (!Types.ObjectId.isValid(userId)) {
+      throw new UnauthorizedException('Invalid user context');
+    }
+
+    const userObjectId = new Types.ObjectId(userId);
+    const normalizedEmail = email.trim().toLowerCase();
+
+    const removed = await this.familyMembers.findOneAndDelete({
+      user: userObjectId,
+      email: normalizedEmail,
+    });
+
+    if (!removed) {
+      throw new NotFoundException('Family member not found');
+    }
+
+    return { message: 'Family member removed successfully.' };
   }
 
   async deleteAccount(userId: string) {

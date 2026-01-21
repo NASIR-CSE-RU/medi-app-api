@@ -25,6 +25,7 @@ import { AddFamilyMemberDto } from './dto/add-family-member.dto';
 import { VerifyFamilyMemberDto } from './dto/verify-family-member.dto';
 import { RequestResetOtpDto } from './dto/request-reset-otp.dto';
 import { ConfirmResetOtpDto } from './dto/confirm-reset-otp.dto';
+import { RemoveFamilyMemberDto } from './dto/remove-family-member.dto';
 
 interface AuthenticatedRequest extends Request {
   user?: { sub?: string };
@@ -134,6 +135,16 @@ export class UserController {
   async getFamilyMembers(@Req() req: AuthenticatedRequest) {
     const userId = req.user?.sub;
     return this.service.getFamilyMembers(userId ?? '');
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('family-member')
+  async removeFamilyMember(
+    @Req() req: AuthenticatedRequest,
+    @Query() query: RemoveFamilyMemberDto,
+  ) {
+    const userId = req.user?.sub;
+    return this.service.removeFamilyMember(userId ?? '', query.email);
   }
 
   @UseGuards(JwtAuthGuard)
